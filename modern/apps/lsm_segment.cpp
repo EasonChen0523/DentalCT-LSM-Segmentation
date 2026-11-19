@@ -1,6 +1,7 @@
 #include "lsm/level_set.hpp"
 #include "lsm/pgm.hpp"
 
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -15,17 +16,23 @@ void print_usage(std::ostream& out) {
       << "  lsm-segment --image slice.pgm (--seed seed.txt | --seed-circle cx cy radius)\n"
       << "              --output contour.pts [options]\n"
       << "\n"
-      << "Segment one grayscale slice with the 2011 central-difference level-set step\n"
-      << "and write unordered zero-level crossings as text points.\n"
+      << "Segment one grayscale slice and write unordered zero-level crossings as text\n"
+      << "points. --method central (the default) is the 2011 practical step\n"
+      << "LevelSetMethod_CenDiffer. --method improved is ImprovedLevelSetMethod_Singled,\n"
+      << "the tooth-root routine, and it requires --shape-prior.\n"
       << "\n"
       << "  --image PATH          P2 or P5 PGM, 8-bit or 16-bit grayscale\n"
       << "  --seed PATH           closed polygon, one 'x y' pair per line (# comments allowed)\n"
       << "  --seed-circle CX CY R circle seed in pixel coordinates, instead of --seed\n"
       << "  --output PATH         contour file, one 'x y z' point per line\n"
+      << "  --method NAME         central (default) or improved\n"
+      << "  --shape-prior PATH    prior phi for --method improved (see below)\n"
+      << "  --beta X              shape-prior weight (improved default 0.5)\n"
       << "  --iterations N        evolution steps (default 30)\n"
       << "  --mu X                distance-regularization weight (default 0.04)\n"
       << "  --lambda X            edge length weight (default 5)\n"
-      << "  --nu X                balloon weight; positive shrinks the interior (default 1)\n"
+      << "  --nu X                balloon weight; positive shrinks the interior\n"
+      << "                        (central default 1, improved default 0.5)\n"
       << "  --tau X               time step (default 5)\n"
       << "  --rho X               |phi| inside and outside the seed (default 6)\n"
       << "  --margin N            pixels of context around the seed (default 10)\n"
@@ -35,7 +42,13 @@ void print_usage(std::ostream& out) {
       << "x and y are pixel coordinates on the input (origin at the top-left, x to the\n"
       << "right, y downward). Points are not ordered into a polygon. The seed should\n"
       << "be a simple closed curve around the object. The centroid of its pixels is\n"
-      << "the interior seed, matching the original menu handler.\n";
+      << "the interior seed, matching the original menu handler.\n"
+      << "\n"
+      << "The shape-prior file is text. '#' starts a comment. The first two numbers are\n"
+      << "width and height, which must match the image, then width*height values in\n"
+      << "row-major order (x fastest, y downward). Values are the prior phi. The\n"
+      << "SetShapePrior menu copied the previous slice's final phi; derivatives are\n"
+      << "computed here. A field of zeros turns the prior term off.\n";
 }
 
 bool parse_double(const char* text, double& value) {
@@ -102,6 +115,78 @@ bool read_seed_file(const std::string& path, std::vector<lsm::Point2>& points, s
   return true;
 }
 
+bool read_shape_prior(const std::string& path, int image_width, int image_height,
+                      std::vector<double>& values, std::string& error) {
+  std::ifstream in(path);
+  if (!in) {
+    error = "cannot read shape prior " + path;
+    return false;
+  }
+  std::string cleaned;
+  std::string line;
+  while (std::getline(in, line)) {
+    const std::string::size_type hash = line.find('#');
+    if (hash != std::string::npos) {
+      line.erase(hash);
+    }
+    cleaned.append(line);
+    cleaned.push_back('\n');
+  }
+  if (!in.eof()) {
+    error = "cannot read shape prior " + path;
+    return false;
+  }
+
+  std::istringstream rows(cleaned);
+  std::string width_token;
+  std::string height_token;
+  if (!(rows >> width_token >> height_token)) {
+    error = "shape prior must start with width and height";
+    return false;
+  }
+  int width = 0;
+  int height = 0;
+  if (!parse_int(width_token.c_str(), width) || !parse_int(height_token.c_str(), height)) {
+    error = "shape prior width and height must be integers";
+    return false;
+  }
+  if (width != image_width || height != image_height) {
+    error = "shape prior dimensions do not match the image";
+    return false;
+  }
+
+  const std::size_t count = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+  values.clear();
+  values.reserve(count);
+  double value = 0.0;
+  while (rows >> value) {
+    if (!std::isfinite(value)) {
+      error = "shape prior contains a non-finite value";
+      return false;
+    }
+    values.push_back(value);
+    if (values.size() > count) {
+      error = "shape prior has too many values";
+      return false;
+    }
+  }
+  if (rows.bad()) {
+    error = "cannot read shape prior " + path;
+    return false;
+  }
+  rows.clear();
+  rows >> std::ws;
+  if (!rows.eof()) {
+    error = "shape prior has trailing text";
+    return false;
+  }
+  if (values.size() != count) {
+    error = "shape prior has too few values";
+    return false;
+  }
+  return true;
+}
+
 bool write_pts(const std::string& path, const std::vector<lsm::Point2>& points, double z,
                std::string& error) {
   std::ofstream out(path);
@@ -125,11 +210,14 @@ struct Options {
   std::string image_path;
   std::string seed_path;
   std::string output_path;
+  std::string shape_prior_path;
   bool use_circle = false;
   double circle_x = 0.0;
   double circle_y = 0.0;
   double circle_radius = 0.0;
   double z = 0.0;
+  bool nu_given = false;
+  bool beta_given = false;
   lsm::Parameters params;
   bool help = false;
 };
@@ -178,6 +266,33 @@ bool parse_args(int argc, char** argv, Options& options, std::string& error) {
         error = "--seed-circle needs three numbers";
         return false;
       }
+    } else if (arg == "--method") {
+      const char* value = require_value("--method");
+      if (value == nullptr) {
+        return false;
+      }
+      const std::string name = value;
+      if (name == "central") {
+        options.params.method = lsm::Method::central;
+      } else if (name == "improved") {
+        options.params.method = lsm::Method::improved;
+      } else {
+        error = "unknown method (use central or improved)";
+        return false;
+      }
+    } else if (arg == "--shape-prior") {
+      const char* value = require_value("--shape-prior");
+      if (value == nullptr) {
+        return false;
+      }
+      options.shape_prior_path = value;
+    } else if (arg == "--beta") {
+      const char* value = require_value("--beta");
+      if (value == nullptr || !parse_double(value, options.params.beta)) {
+        error = "--beta needs a number";
+        return false;
+      }
+      options.beta_given = true;
     } else if (arg == "--iterations") {
       const char* value = require_value("--iterations");
       if (value == nullptr || !parse_int(value, options.params.iterations)) {
@@ -202,6 +317,7 @@ bool parse_args(int argc, char** argv, Options& options, std::string& error) {
         error = "--nu needs a number";
         return false;
       }
+      options.nu_given = true;
     } else if (arg == "--tau") {
       const char* value = require_value("--tau");
       if (value == nullptr || !parse_double(value, options.params.tau)) {
@@ -249,6 +365,25 @@ bool parse_args(int argc, char** argv, Options& options, std::string& error) {
     error = "circle radius must be greater than 0";
     return false;
   }
+  if (options.params.method == lsm::Method::improved) {
+    // OnSnakeImprovedlevelset used these when the caller did not override them.
+    if (!options.nu_given) {
+      options.params.nu = lsm::k_improved_nu;
+    }
+    if (!options.beta_given) {
+      options.params.beta = lsm::k_improved_beta;
+    }
+    if (options.shape_prior_path.empty()) {
+      error = "--shape-prior is required with --method improved";
+      return false;
+    }
+  } else if (!options.shape_prior_path.empty()) {
+    error = "--shape-prior is only used with --method improved";
+    return false;
+  } else if (options.beta_given) {
+    error = "--beta is only used with --method improved";
+    return false;
+  }
   return true;
 }
 
@@ -285,8 +420,19 @@ int main(int argc, char** argv) {
     return 1;
   }
 
+  std::vector<double> shape_prior;
+  const std::vector<double>* prior_ptr = nullptr;
+  if (options.params.method == lsm::Method::improved) {
+    if (!read_shape_prior(options.shape_prior_path, image.width, image.height, shape_prior,
+                          error)) {
+      std::cerr << error << '\n';
+      return 1;
+    }
+    prior_ptr = &shape_prior;
+  }
+
   lsm::SegmentOutput output;
-  if (!lsm::segment(image, seed, options.params, output, error)) {
+  if (!lsm::segment(image, seed, options.params, output, error, prior_ptr)) {
     std::cerr << error << '\n';
     return 2;
   }

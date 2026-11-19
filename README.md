@@ -187,7 +187,11 @@ The ported evolution is `LevelSetMethod_CenDiffer` with the extra `int` argument
 
 `Delta`, `Heaviside`, and `G_function` are included. `G_function` and `EdgeIndicator` are the same per-pixel formula. The seed is drawn as a 4-connected pixel chain before the flood fill. `CalContinuousPts2D` can leave diagonal gaps, and the 4-connected fill would leak through them. The finite-difference stencil is unchanged.
 
-Not in this build: the forward-difference `LevelSetMethod`, the central-difference overload marked `經證實沒有幫助`, the intensity-prior and coupled routines, `LevelSetMethod_IandSprior` (marked as a failed shape prior), `ImprovedLevelSetMethod_Singled` and the empty coupled variant, the moving-front experiments, the greedy snake, region growing, and DICOM reading.
+`--method improved` runs `ImprovedLevelSetMethod_Singled`. `OnSnakeImprovedlevelset` calls that routine 30 times with `mu = 0.04`, `lambda = 5`, `nu = 0.5`, `tau = 5`, and `beta = 0.5`. The length term is the expanded divergence of `(g + beta * prior^2) * N`, using central differences of the edge map and of a shape-prior phi. `--shape-prior` is a text file: optional `#` comments, then `width height`, then one value per pixel in row-major order (x fastest, y downward). `SetShapePrior` (`OnMenu32886`) filled that field by copying the previous slice's final phi. `--method central` remains the default, including `--nu 1`.
+
+The original evolution assigned the prior's x derivative to the y term, and the bitmap loader called `EdgeIndicator_dx` for both edge-derivative maps. Both y derivatives are used here. The normalized-gradient divergence was left uninitialized on the border; those samples are 0.
+
+Not in this build: the forward-difference `LevelSetMethod`, the central-difference overload marked `經證實沒有幫助`, the intensity-prior and coupled routines, `LevelSetMethod_IandSprior` (marked as a failed shape prior), the empty `ImprovedLevelSetMethod_Coupled`, the moving-front experiments, the greedy snake, region growing, and DICOM reading.
 
 Image input is PGM (`P2` or `P5`, 8-bit or 16-bit grayscale). Samples are kept as stored in the file. PGM needs no third-party library, which keeps this first build free of VTK and of a DICOM reader. A seed file is a closed polygon in pixel coordinates, one `x y` pair per line. `#` starts a comment.
 
@@ -202,9 +206,10 @@ With the Makefile or Ninja generator the tool is `build/lsm-segment`. With the V
 ```text
 build/lsm-segment --image slice.pgm --seed seed.txt --output contour.pts
 build/lsm-segment --image slice.pgm --seed-circle 40 40 24 --output contour.pts
+build/lsm-segment --image slice.pgm --seed-circle 40 40 24 --method improved --shape-prior previous-phi.txt --output contour.pts
 ```
 
-Defaults match the menu handler: `--iterations 30 --mu 0.04 --lambda 5 --nu 1 --tau 5 --rho 6 --margin 10`. `--z` is the third coordinate of every point (default `0`). The seed has to be a simple closed curve around the object. Its pixel centroid is the interior flood seed, as in the menu handler. A positive `--nu` shrinks that interior, so the seed needs to start outside the boundary.
+Defaults for `--method central` match that menu handler: `--iterations 30 --mu 0.04 --lambda 5 --nu 1 --tau 5 --rho 6 --margin 10`. `--method improved` uses `--nu 0.5` and `--beta 0.5` unless those flags are set. `--z` is the third coordinate of every point (default `0`). The seed has to be a simple closed curve around the object. Its pixel centroid is the interior flood seed, as in the menu handler. A positive `--nu` shrinks that interior, so the seed needs to start outside the boundary. A shape prior of all zeros leaves the prior term inactive.
 
 ### `.pts` format
 
@@ -212,7 +217,7 @@ Text, one point per line, separated by spaces: `x y z`. `x` and `y` are zero-lev
 
 ### Tests
 
-`modern/tests` builds disks and ellipses in memory and checks that the contour moves from the seed onto the synthetic edge. The same 30 steps on a flat image, which has no edge to stop the balloon, shrink further. No scan, photograph, or DICOM file is used. GitHub Actions builds this tree and runs those tests on Linux and Windows.
+`modern/tests` builds disks and ellipses in memory and checks that the contour moves from the seed onto the synthetic edge. The same 30 steps on a flat image, which has no edge to stop the balloon, shrink further. The improved method is checked on disks, ellipses, and a synthetic tapered root, with a zero prior and with a prior copied from the seed. Two iterations of that step are locked against an independent evaluation of the same difference scheme. No scan, photograph, or DICOM file is used. GitHub Actions builds this tree and runs those tests on Linux and Windows.
 
 ### 繁體中文
 
@@ -222,7 +227,11 @@ Text, one point per line, separated by spaces: `x y z`. `x` and `y` are zero-lev
 
 `Delta`、`Heaviside`、`G_function` 有一併移植。`G_function` 與 `EdgeIndicator` 是同一個逐像素公式。種子在洪水填充前會畫成 4 連通的像素鏈。原來的 `CalContinuousPts2D` 可能留下對角縫，4 連通填充會從縫漏出去。有限差分的模板沒有改。
 
-這次沒有移植：前向差分的 `LevelSetMethod`、註記「經證實沒有幫助」的中央差分多載、intensity prior 與 coupled 系列、作者註記失敗的 `LevelSetMethod_IandSprior`、`ImprovedLevelSetMethod_Singled` 與空的 coupled 版本、moving fronts、greedy snake、區域成長，以及 DICOM 讀取。
+`--method improved` 執行 `ImprovedLevelSetMethod_Singled`。`OnSnakeImprovedlevelset` 以 `mu = 0.04`、`lambda = 5`、`nu = 0.5`、`tau = 5`、`beta = 0.5` 呼叫它 30 次。長度項是 `(g + beta * prior^2) * N` 的展開散度，用的是邊緣圖與 shape prior phi 的中央差分。`--shape-prior` 是文字檔：`#` 之後是註解，接著 `width height`，然後每個像素一個值，列優先（x 較快，y 向下）。`SetShapePrior`（`OnMenu32886`）是把前一張切層的最終 phi 複製成這個欄位。`--method central` 仍是預設，`--nu` 預設仍是 1。
+
+原文的演化式把 shape prior 的 x 導數寫進 y 項，載入點陣圖時也對兩張邊緣導數圖都呼叫 `EdgeIndicator_dx`。這裡兩處都使用真正的 y 導數。正規化梯度的散度在邊界上原本沒有初始化，這些樣本設為 0。
+
+這次沒有移植：前向差分的 `LevelSetMethod`、註記「經證實沒有幫助」的中央差分多載、intensity prior 與 coupled 系列、作者註記失敗的 `LevelSetMethod_IandSprior`、空的 `ImprovedLevelSetMethod_Coupled`、moving fronts、greedy snake、區域成長，以及 DICOM 讀取。
 
 輸入影像是 PGM（`P2` 或 `P5`，8 或 16 位元灰階），像素值照檔案儲存，不另外縮放。用 PGM 就不需要第三方影像函式庫，這次也就不必帶 VTK 或 DICOM 讀取器。種子檔是像素座標上的封閉多邊形，一行一個 `x y`，`#` 之後是註解。
 
@@ -237,13 +246,14 @@ Makefile 或 Ninja 產生的執行檔是 `build/lsm-segment`。Visual Studio 產
 ```text
 build/lsm-segment --image slice.pgm --seed seed.txt --output contour.pts
 build/lsm-segment --image slice.pgm --seed-circle 40 40 24 --output contour.pts
+build/lsm-segment --image slice.pgm --seed-circle 40 40 24 --method improved --shape-prior previous-phi.txt --output contour.pts
 ```
 
-預設值與選單相同：`--iterations 30 --mu 0.04 --lambda 5 --nu 1 --tau 5 --rho 6 --margin 10`。`--z` 是每個點的第三個座標，預設 `0`。種子必須是繞著物體的簡單封閉曲線，像素重心就是內部洪水填充的起點，和原來的選單一樣。`--nu` 為正會讓內部收縮，所以種子要從邊界外側開始。
+`--method central` 的預設與該選單相同：`--iterations 30 --mu 0.04 --lambda 5 --nu 1 --tau 5 --rho 6 --margin 10`。`--method improved` 在沒有另外指定時使用 `--nu 0.5` 與 `--beta 0.5`。`--z` 是每個點的第三個座標，預設 `0`。種子必須是繞著物體的簡單封閉曲線，像素重心就是內部洪水填充的起點，和原來的選單一樣。`--nu` 為正會讓內部收縮，所以種子要從邊界外側開始。shape prior 全部為 0 時，prior 項不會作用。
 
 `.pts` 是純文字，一行一點，空白分隔：`x y z`。`x`、`y` 是輸入切層上的零水平交點，原點在左上角，`x` 向右，`y` 向下，並已加回 ROI 偏移。`z` 是 `--z`。點沒有排成多邊形，每個相鄰的正負號變化記一次。原來的 `ToothVertices.pts` 也是這種座標清單，沒有三角形。
 
-`modern/tests` 在記憶體裡產生圓盤和橢圓，確認輪廓會從種子收斂到合成邊緣。同一組 30 步用在沒有邊緣的平坦影像時，輪廓會繼續縮小。測試不使用任何掃描、照片或 DICOM。GitHub Actions 會在 Linux 與 Windows 上編譯並執行這些測試。
+`modern/tests` 在記憶體裡產生圓盤和橢圓，確認輪廓會從種子收斂到合成邊緣。同一組 30 步用在沒有邊緣的平坦影像時，輪廓會繼續縮小。improved 方法另外在圓盤、橢圓，以及合成的上窄下寬牙根剪影上測試，prior 分別為全 0 與從種子複製的 phi。該步驟的兩次迭代會對上同一套差分格式的獨立計算結果。測試不使用任何掃描、照片或 DICOM。GitHub Actions 會在 Linux 與 Windows 上編譯並執行這些測試。
 
 ## Licence
 

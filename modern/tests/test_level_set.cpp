@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -415,6 +416,343 @@ int run_command(const std::vector<std::string>& args) {
   return exit_code_of(std::system(command.c_str()));
 }
 
+void test_central_differences() {
+  constexpr int width = 6;
+  constexpr int height = 5;
+  std::vector<double> field(static_cast<std::size_t>(width * height), 0.0);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      field[static_cast<std::size_t>(x + y * width)] = 3.0 * x + 4.0 * y;
+    }
+  }
+  std::vector<double> dx(field.size(), -1.0);
+  std::vector<double> dy(field.size(), -1.0);
+  lsm::shape_prior_partial_x(field.data(), dx.data(), width, height);
+  lsm::edge_indicator_dy(field.data(), dy.data(), width, height);
+  CHECK_NEAR(dx[0], 0.0, 1e-15);
+  CHECK_NEAR(dy[width - 1], 0.0, 1e-15);
+  CHECK_NEAR(dx[2 + 2 * width], 3.0, 1e-15);
+  CHECK_NEAR(dy[2 + 2 * width], 4.0, 1e-15);
+  // A field with no y slope has a zero y derivative. This is the partial the
+  // original improved step failed to read.
+  std::vector<double> ramp(field.size(), 0.0);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      ramp[static_cast<std::size_t>(x + y * width)] = 0.5 * x;
+    }
+  }
+  lsm::shape_prior_partial_y(ramp.data(), dy.data(), width, height);
+  lsm::shape_prior_partial_x(ramp.data(), dx.data(), width, height);
+  CHECK_NEAR(dy[2 + 2 * width], 0.0, 1e-15);
+  CHECK_NEAR(dx[2 + 2 * width], 0.5, 1e-15);
+}
+
+void test_improved_step_matches_reference() {
+  constexpr int width = 7;
+  constexpr int height = 7;
+  std::vector<double> phi(static_cast<std::size_t>(width * height), 6.0);
+  std::vector<double> edge(phi.size(), 0.0);
+  std::vector<double> prior(phi.size(), 0.0);
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const int index = x + y * width;
+      if (x >= 2 && x <= 4 && y >= 2 && y <= 4) {
+        phi[static_cast<std::size_t>(index)] = -6.0;
+      }
+      edge[static_cast<std::size_t>(index)] = 0.2 + 0.05 * x + 0.03 * y;
+      prior[static_cast<std::size_t>(index)] = 0.5 * (x - 3) - 0.25 * (y - 3);
+    }
+  }
+  std::vector<double> edge_dx(phi.size(), 0.0);
+  std::vector<double> edge_dy(phi.size(), 0.0);
+  std::vector<double> prior_dx(phi.size(), 0.0);
+  std::vector<double> prior_dy(phi.size(), 0.0);
+  lsm::edge_indicator_dx(edge.data(), edge_dx.data(), width, height);
+  lsm::edge_indicator_dy(edge.data(), edge_dy.data(), width, height);
+  lsm::shape_prior_partial_x(prior.data(), prior_dx.data(), width, height);
+  lsm::shape_prior_partial_y(prior.data(), prior_dy.data(), width, height);
+  CHECK_NEAR(edge_dx[3 + 3 * width], 0.05, 1e-12);
+  CHECK_NEAR(edge_dy[3 + 3 * width], 0.03, 1e-12);
+  CHECK_NEAR(prior_dx[3 + 3 * width], 0.5, 1e-12);
+  CHECK_NEAR(prior_dy[3 + 3 * width], -0.25, 1e-12);
+
+  // Two iterations of ImprovedLevelSetMethod_Singled, evaluated independently
+  // of this translation. The scheme uses the y partials (the original source
+  // copied the x partial into the y term, and the bitmap loader filled both
+  // edge derivatives with the x difference) and a cleared divergence border.
+  // The divergence loop starts one pixel in, as that function is written.
+  // Weights are the OnSnakeImprovedlevelset values, including beta = 0.5.
+  const double expected[49] = {
+      6, 6, 6, 6, 6, 6, 6,
+      6, 5.1276452872833467, 3.5941421356237311, 2.6806389839641147, 3.5941421356237311,
+      5.1276452872833467, 6,
+      6, 3.5941421356237311, -0.46693218887414512, -2.1097056274847712, -0.32698709963523354,
+      3.5941421356237311, 6,
+      6, 2.6806389839641147, -2.1097056274847712, -4.7531370849898469, -2.1097056274847712,
+      2.6806389839641147, 6,
+      6, 3.5941421356237311, -0.3398220750498957, -2.1097056274847712, -0.41559228721549701,
+      3.5941421356237311, 6,
+      6, 5.1276452872833467, 3.5941421356237311, 2.6806389839641147, 3.5941421356237311,
+      5.1276452872833476, 6,
+      6, 6, 6, 6, 6, 6, 6,
+  };
+
+  lsm::improved_level_set_step(0.04, 5.0, lsm::k_improved_nu, 5.0, lsm::k_improved_beta, phi.data(),
+                               edge.data(), edge_dx.data(), edge_dy.data(), prior.data(),
+                               prior_dx.data(), prior_dy.data(), width, height);
+  lsm::improved_level_set_step(0.04, 5.0, lsm::k_improved_nu, 5.0, lsm::k_improved_beta, phi.data(),
+                               edge.data(), edge_dx.data(), edge_dy.data(), prior.data(),
+                               prior_dx.data(), prior_dy.data(), width, height);
+  for (int index = 0; index < 49; ++index) {
+    CHECK_NEAR(phi[static_cast<std::size_t>(index)], expected[index], 1e-9);
+  }
+}
+
+lsm::Parameters improved_parameters() {
+  lsm::Parameters params;
+  params.method = lsm::Method::improved;
+  params.nu = lsm::k_improved_nu;
+  params.beta = lsm::k_improved_beta;
+  params.iterations = 30;
+  params.roi_margin = 10;
+  return params;
+}
+
+struct Taper {
+  double cx = 0;
+  double y_apex = 0;
+  double y_crown = 0;
+  double r_apex = 0;
+  double r_crown = 0;
+};
+
+double taper_half_width(const Taper& taper, double y) {
+  const double span = taper.y_crown - taper.y_apex;
+  const double t = (y - taper.y_apex) / span;
+  return taper.r_apex + t * (taper.r_crown - taper.r_apex);
+}
+
+// Horizontal gap to the shaft. On the middle of the shaft the boundary is
+// vertical, so this is the distance to the silhouette.
+bool mean_shaft_gap(const std::vector<lsm::Point2>& points, const Taper& taper, double& gap,
+                    int& count) {
+  const double y0 = taper.y_apex + 0.25 * (taper.y_crown - taper.y_apex);
+  const double y1 = taper.y_crown - 0.25 * (taper.y_crown - taper.y_apex);
+  double sum = 0.0;
+  count = 0;
+  for (const lsm::Point2& point : points) {
+    if (point.y < y0 || point.y > y1) {
+      continue;
+    }
+    sum += std::fabs(std::fabs(point.x - taper.cx) - taper_half_width(taper, point.y));
+    ++count;
+  }
+  if (count == 0) {
+    return false;
+  }
+  gap = sum / static_cast<double>(count);
+  return true;
+}
+
+lsm::Image make_root(int width, int height, const Taper& taper, double ramp, std::uint16_t inside,
+                     std::uint16_t outside) {
+  lsm::Image image;
+  image.width = width;
+  image.height = height;
+  image.pixels.resize(static_cast<std::size_t>(width * height));
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      const double py = static_cast<double>(y);
+      const double dx = std::fabs(static_cast<double>(x) - taper.cx);
+      double signed_gap = 0.0;
+      if (py < taper.y_apex - taper.r_apex || py > taper.y_crown + taper.r_crown) {
+        signed_gap = ramp * 4.0;
+      } else if (py < taper.y_apex) {
+        const double dy = taper.y_apex - py;
+        const double half = std::sqrt(std::max(0.0, taper.r_apex * taper.r_apex - dy * dy));
+        signed_gap = dx - half;
+      } else if (py > taper.y_crown) {
+        const double dy = py - taper.y_crown;
+        const double half = std::sqrt(std::max(0.0, taper.r_crown * taper.r_crown - dy * dy));
+        signed_gap = dx - half;
+      } else {
+        signed_gap = dx - taper_half_width(taper, py);
+      }
+      double weight = (signed_gap + ramp) / (2.0 * ramp);
+      weight = std::min(1.0, std::max(0.0, weight));
+      const double value = static_cast<double>(inside) +
+                           (static_cast<double>(outside) - static_cast<double>(inside)) * weight;
+      image.pixels[static_cast<std::size_t>(x + y * width)] =
+          static_cast<std::uint16_t>(std::lround(value));
+    }
+  }
+  return image;
+}
+
+std::vector<lsm::Point2> sample_root(const Taper& taper) {
+  std::vector<lsm::Point2> points;
+  const double pi = std::acos(-1.0);
+  auto add = [&](double x, double y) {
+    if (!points.empty() && std::hypot(points.back().x - x, points.back().y - y) < 0.2) {
+      return;
+    }
+    points.push_back(lsm::Point2{x, y});
+  };
+  const int side = std::max(8, static_cast<int>(std::ceil(taper.y_crown - taper.y_apex)));
+  for (int i = 0; i <= side; ++i) {
+    const double y =
+        taper.y_apex + (taper.y_crown - taper.y_apex) * (static_cast<double>(i) / side);
+    add(taper.cx + taper_half_width(taper, y), y);
+  }
+  const int crown_steps = std::max(8, static_cast<int>(std::ceil(pi * taper.r_crown)));
+  for (int i = 1; i <= crown_steps; ++i) {
+    const double angle = pi * (static_cast<double>(i) / crown_steps);
+    add(taper.cx + taper.r_crown * std::cos(angle), taper.y_crown + taper.r_crown * std::sin(angle));
+  }
+  for (int i = side - 1; i >= 0; --i) {
+    const double y =
+        taper.y_apex + (taper.y_crown - taper.y_apex) * (static_cast<double>(i) / side);
+    add(taper.cx - taper_half_width(taper, y), y);
+  }
+  const int apex_steps = std::max(8, static_cast<int>(std::ceil(pi * taper.r_apex)));
+  for (int i = 1; i < apex_steps; ++i) {
+    const double angle = pi + pi * (static_cast<double>(i) / apex_steps);
+    add(taper.cx + taper.r_apex * std::cos(angle), taper.y_apex + taper.r_apex * std::sin(angle));
+  }
+  return points;
+}
+
+void test_improved_on_synthetic_shapes() {
+  const lsm::Parameters params = improved_parameters();
+  std::string error;
+
+  constexpr int width = 128;
+  constexpr int height = 128;
+  constexpr double cx = 64.0;
+  constexpr double cy = 66.0;
+  constexpr double object_radius = 18.0;
+  constexpr double seed_radius = 22.0;
+  const lsm::Image disk = make_disk(width, height, cx, cy, object_radius, 2.0, 5000, 200);
+  const std::vector<lsm::Point2> seed = lsm::sample_circle(cx, cy, seed_radius);
+  const std::vector<double> zero_prior(static_cast<std::size_t>(width * height), 0.0);
+
+  lsm::SegmentOutput rejected;
+  lsm::Parameters central;
+  CHECK(!lsm::segment(disk, seed, central, rejected, error, &zero_prior));
+  CHECK(!error.empty());
+  lsm::Parameters improved = params;
+  CHECK(!lsm::segment(disk, seed, improved, rejected, error, nullptr));
+  std::vector<double> short_prior(4, 0.0);
+  CHECK(!lsm::segment(disk, seed, improved, rejected, error, &short_prior));
+  std::vector<double> non_finite = zero_prior;
+  non_finite[10] = std::numeric_limits<double>::quiet_NaN();
+  CHECK(!lsm::segment(disk, seed, improved, rejected, error, &non_finite));
+  improved.beta = std::numeric_limits<double>::quiet_NaN();
+  CHECK(!lsm::segment(disk, seed, improved, rejected, error, &zero_prior));
+
+  lsm::SegmentOutput disk_out;
+  if (!lsm::segment(disk, seed, params, disk_out, error, &zero_prior)) {
+    fail(__FILE__, __LINE__, error);
+    return;
+  }
+  if (disk_out.crossings.size() <= 40) {
+    fail(__FILE__, __LINE__, "improved disk produced too few crossings");
+    return;
+  }
+  const double disk_radius = mean_radius(disk_out.crossings, cx, cy);
+  if (!(disk_radius > 16.0 && disk_radius < 21.0)) {
+    std::ostringstream message;
+    message << "improved disk radius " << disk_radius << " points " << disk_out.crossings.size();
+    fail(__FILE__, __LINE__, message.str());
+  }
+  CHECK(std::fabs(disk_radius - object_radius) + 1.0 < std::fabs(seed_radius - object_radius));
+
+  std::vector<double> held_prior;
+  CHECK(lsm::initialize_phi(seed, width, height, params.rho, held_prior, error));
+  lsm::SegmentOutput held_out;
+  if (!lsm::segment(disk, seed, params, held_out, error, &held_prior)) {
+    fail(__FILE__, __LINE__, error);
+    return;
+  }
+  if (held_out.crossings.size() <= 40) {
+    fail(__FILE__, __LINE__, "held disk produced too few crossings");
+    return;
+  }
+  const double held_radius = mean_radius(held_out.crossings, cx, cy);
+  // The prior's zero level is the seed, so the front stays outside the contour
+  // that the same step reaches with a zero prior.
+  if (!(held_radius > disk_radius + 2.0 && held_radius < seed_radius + 1.5)) {
+    std::ostringstream message;
+    message << "held radius " << held_radius << " zero-prior radius " << disk_radius;
+    fail(__FILE__, __LINE__, message.str());
+  }
+
+  constexpr double rx = 22.0;
+  constexpr double ry = 13.0;
+  const lsm::Image ellipse = make_ellipse(width, height, cx, cy, rx, ry, 0.12, 4500, 150);
+  const std::vector<lsm::Point2> ellipse_seed = sample_ellipse(cx, cy, rx * 1.45, ry * 1.45, 96);
+  lsm::SegmentOutput ellipse_out;
+  if (!lsm::segment(ellipse, ellipse_seed, params, ellipse_out, error, &zero_prior)) {
+    fail(__FILE__, __LINE__, error);
+    return;
+  }
+  if (ellipse_out.crossings.size() <= 40) {
+    fail(__FILE__, __LINE__, "improved ellipse produced too few crossings");
+    return;
+  }
+  double shape = 0.0;
+  for (const lsm::Point2& point : ellipse_out.crossings) {
+    shape += std::hypot((point.x - cx) / rx, (point.y - cy) / ry);
+  }
+  shape /= static_cast<double>(ellipse_out.crossings.size());
+  if (!(shape > 0.8 && shape < 1.3)) {
+    std::ostringstream message;
+    message << "improved ellipse normalized radius " << shape;
+    fail(__FILE__, __LINE__, message.str());
+  }
+
+  // Longitudinal root silhouette: narrow apex, wider crown, round caps.
+  // The seed is a larger copy of the same taper. A zero prior lets the edge
+  // draw the contour in; a prior copied from the seed holds it out.
+  const Taper root{64.0, 44.0, 84.0, 8.0, 16.0};
+  const Taper outer{root.cx, root.y_apex - 2.0, root.y_crown + 2.0, root.r_apex + 5.0,
+                    root.r_crown + 5.0};
+  const lsm::Image root_image = make_root(width, height, root, 2.0, 5000, 200);
+  const std::vector<lsm::Point2> root_seed = sample_root(outer);
+  CHECK(root_seed.size() > 40);
+  lsm::SegmentOutput root_out;
+  if (!lsm::segment(root_image, root_seed, params, root_out, error, &zero_prior)) {
+    fail(__FILE__, __LINE__, error);
+    return;
+  }
+  double root_gap = 0.0;
+  int root_count = 0;
+  if (!mean_shaft_gap(root_out.crossings, root, root_gap, root_count) || root_count < 12 ||
+      !(root_gap < 3.5)) {
+    std::ostringstream message;
+    message << "root shaft gap " << root_gap << " samples " << root_count << " points "
+            << root_out.crossings.size() << " (" << error << ")";
+    fail(__FILE__, __LINE__, message.str());
+  }
+
+  std::vector<double> root_prior;
+  CHECK(lsm::initialize_phi(root_seed, width, height, params.rho, root_prior, error));
+  lsm::SegmentOutput root_held;
+  if (!lsm::segment(root_image, root_seed, params, root_held, error, &root_prior)) {
+    fail(__FILE__, __LINE__, error);
+    return;
+  }
+  double held_gap = 0.0;
+  int held_count = 0;
+  if (!mean_shaft_gap(root_held.crossings, root, held_gap, held_count) ||
+      !(held_gap > root_gap + 2.0)) {
+    std::ostringstream message;
+    message << "held root gap " << held_gap << " samples " << held_count << " zero-prior gap "
+            << root_gap;
+    fail(__FILE__, __LINE__, message.str());
+  }
+}
+
 void test_cli(const char* executable) {
   CHECK(executable != nullptr);
   if (executable == nullptr) {
@@ -492,6 +830,90 @@ void test_cli(const char* executable) {
   std::filesystem::remove_all(directory, remove_error);
 }
 
+void test_cli_improved(const char* executable) {
+  CHECK(executable != nullptr);
+  if (executable == nullptr) {
+    return;
+  }
+  const auto directory = std::filesystem::temp_directory_path() /
+                         ("lsm-improved-" + std::to_string(static_cast<unsigned long long>(
+                                                std::chrono::steady_clock::now().time_since_epoch().count())));
+  std::filesystem::create_directories(directory);
+  const auto image_path = directory / "disk.pgm";
+  const auto prior_path = directory / "prior.txt";
+  const auto points_path = directory / "contour.pts";
+  const auto bad_prior = directory / "bad-prior.txt";
+
+  constexpr int width = 96;
+  constexpr int height = 96;
+  constexpr double cx = 48.0;
+  constexpr double cy = 48.0;
+  constexpr double object_radius = 14.0;
+  const lsm::Image disk = make_disk(width, height, cx, cy, object_radius, 1.5, 240, 20);
+  std::string error;
+  CHECK(lsm::save_pgm(image_path.string(), disk, error));
+  {
+    std::ofstream prior(prior_path);
+    prior << "# zero shape prior, one value per pixel\n\n";
+    prior << width << ' ' << height << '\n';
+    for (int i = 0; i < width * height; ++i) {
+      prior << "0 ";
+    }
+    prior << '\n';
+  }
+  {
+    std::ofstream bad(bad_prior);
+    bad << "4 4\n";
+    for (int i = 0; i < 16; ++i) {
+      bad << "0 ";
+    }
+    bad << "\ntrailing\n";
+  }
+
+  CHECK(run_command({executable, "--image", image_path.string(), "--seed-circle", "48", "48", "20",
+                     "--output", points_path.string(), "--method", "improved"}) != 0);
+  CHECK(run_command({executable, "--image", image_path.string(), "--seed-circle", "48", "48", "20",
+                     "--output", points_path.string(), "--method", "no-such"}) != 0);
+  CHECK(run_command({executable, "--image", image_path.string(), "--seed-circle", "48", "48", "20",
+                     "--output", points_path.string(), "--shape-prior", prior_path.string()}) != 0);
+  CHECK(run_command({executable, "--image", image_path.string(), "--seed-circle", "48", "48", "20",
+                     "--output", points_path.string(), "--beta", "0.5"}) != 0);
+  CHECK(run_command({executable, "--image", image_path.string(), "--seed-circle", "48", "48", "20",
+                     "--output", points_path.string(), "--method", "improved", "--shape-prior",
+                     bad_prior.string()}) != 0);
+
+  const int status =
+      run_command({executable, "--image", image_path.string(), "--seed-circle", "48", "48", "20",
+                   "--output", points_path.string(), "--method", "improved", "--shape-prior",
+                   prior_path.string(), "--z", "2"});
+  CHECK(status == 0);
+  std::ifstream in(points_path);
+  std::vector<lsm::Point2> points;
+  double x = 0.0;
+  double y = 0.0;
+  double z = 0.0;
+  while (in >> x >> y >> z) {
+    points.push_back(lsm::Point2{x, y});
+    CHECK_NEAR(z, 2.0, 1e-5);
+  }
+  CHECK(points.size() > 20);
+  if (points.size() > 20) {
+    const double radius = mean_radius(points, cx, cy);
+    if (!(radius > 12.0 && radius < 18.5)) {
+      std::ostringstream message;
+      message << "cli improved radius " << radius << " points " << points.size();
+      fail(__FILE__, __LINE__, message.str());
+    }
+  }
+
+  const auto central_path = directory / "central.pts";
+  CHECK(run_command({executable, "--image", image_path.string(), "--seed-circle", "48", "48", "20",
+                     "--output", central_path.string(), "--method", "central"}) == 0);
+
+  std::error_code remove_error;
+  std::filesystem::remove_all(directory, remove_error);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -500,9 +922,13 @@ int main(int argc, char** argv) {
   test_initialize_closed_seed();
   test_zero_crossing_interpolation();
   test_step_matches_reference();
+  test_central_differences();
+  test_improved_step_matches_reference();
   test_segment_disk_and_ellipse();
+  test_improved_on_synthetic_shapes();
   test_pgm_io();
   test_cli(argc >= 2 ? argv[1] : nullptr);
+  test_cli_improved(argc >= 2 ? argv[1] : nullptr);
 
   if (g_failures != 0) {
     std::cerr << g_failures << " check(s) failed\n";
