@@ -1,0 +1,576 @@
+// Microsoft Visual C++ generated resource script.
+//
+#include "resource.h"
+
+#define APSTUDIO_READONLY_SYMBOLS
+/////////////////////////////////////////////////////////////////////////////
+//
+// Generated from the TEXTINCLUDE 2 resource.
+//
+#include "afxres.h"
+
+/////////////////////////////////////////////////////////////////////////////
+#undef APSTUDIO_READONLY_SYMBOLS
+
+/////////////////////////////////////////////////////////////////////////////
+// 中文 (台灣) resources
+
+#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_CHT)
+#ifdef _WIN32
+LANGUAGE LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL
+#pragma code_page(950)
+#endif //_WIN32
+
+#ifdef APSTUDIO_INVOKED
+/////////////////////////////////////////////////////////////////////////////
+//
+// TEXTINCLUDE
+//
+
+1 TEXTINCLUDE 
+BEGIN
+    "resource.h\0"
+END
+
+2 TEXTINCLUDE 
+BEGIN
+    "#include ""afxres.h""\r\n"
+    "\0"
+END
+
+3 TEXTINCLUDE 
+BEGIN
+    "#define _AFX_NO_SPLITTER_RESOURCES\r\n"
+    "#define _AFX_NO_OLE_RESOURCES\r\n"
+    "#define _AFX_NO_TRACKER_RESOURCES\r\n"
+    "#define _AFX_NO_PROPERTY_RESOURCES\r\n"
+    "\r\n"
+    "#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_CHT)\r\n"
+    "LANGUAGE 4, 1\r\n"
+    "#pragma code_page(950)\r\n"
+    "#include ""res\\OpenGL.rc2""  // 非 Microsoft Visual C++ 編輯過的資源\r\n"
+    "#include ""afxres.rc""         // 標準元件\r\n"
+    "#include ""afxprint.rc""       // 列印/預覽列印資源\r\n"
+    "#endif\r\n"
+    "\0"
+END
+
+#endif    // APSTUDIO_INVOKED
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Icon
+//
+
+// Icon with lowest ID value placed first to ensure application icon
+// remains consistent on all systems.
+IDR_MAINFRAME           ICON                    "res\\OpenGL.ico"
+IDR_OpenGLTYPE          ICON                    "res\\OpenGLDoc.ico"
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Bitmap
+//
+
+IDR_MAINFRAME           BITMAP                  "res\\Toolbar.bmp"
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Toolbar
+//
+
+IDR_MAINFRAME TOOLBAR  16, 15
+BEGIN
+    BUTTON      ID_FILE_NEW
+    BUTTON      ID_FILE_OPEN
+    SEPARATOR
+    BUTTON      ID_EDIT_CUT
+    BUTTON      ID_EDIT_COPY
+    BUTTON      ID_EDIT_PASTE
+    SEPARATOR
+    BUTTON      ID_FILE_PRINT
+    BUTTON      ID_APP_ABOUT
+    SEPARATOR
+    BUTTON      ID_FILTER_GRAYSCALE
+    SEPARATOR
+    BUTTON      ID_TRANSFORM_GRAYSCALE
+    SEPARATOR
+    BUTTON      ID_FILTER_HISTOGRAMEQUALIZATION
+    SEPARATOR
+    BUTTON      ID_Menu32832
+    SEPARATOR
+    BUTTON      ID_FREQUENCY_DFT
+    BUTTON      ID_FREQUENCY_IDFT
+    SEPARATOR
+    BUTTON      ID_FREQUENCY_BANDREJECT
+    BUTTON      ID_FREQUENCY_HIGHPASS
+    BUTTON      ID_FREQUENCY_LOWPASS
+    BUTTON      ID_FREQUENCY_NOTCH
+    SEPARATOR
+    BUTTON      ID_SNAKE_LEVELSET
+    BUTTON      ID_SNAKE_LEVELSET32894
+    BUTTON      ID_SNAKE_LEVELSETSANDIPRIOR
+    SEPARATOR
+    BUTTON      ID_SNAKE_COUPLEDLEVELSET
+    SEPARATOR
+    BUTTON      ID_SNAKE_CONTOUR
+    BUTTON      ID_SNAKE_SAVEZEROCURVE
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Menu
+//
+
+IDR_MAINFRAME MENU 
+BEGIN
+    POPUP "檔案(&F)"
+    BEGIN
+        MENUITEM "開新檔案(&N)\tCtrl+N",            ID_FILE_NEW
+        MENUITEM "開啟舊檔(&O)...\tCtrl+O",         ID_FILE_OPEN
+        MENUITEM "開啟DICOM",                     ID_32885
+        MENUITEM "儲存檔案(&S)\tCtrl+S",            ID_FILE_SAVE
+        MENUITEM "另存新檔(&A)...",                 ID_FILE_SAVE_AS
+        MENUITEM "另存新檔(.pts)",                  ID_32898
+        MENUITEM SEPARATOR
+        MENUITEM "列印(&P)...\tCtrl+P",           ID_FILE_PRINT
+        MENUITEM "預覽列印(&V)",                    ID_FILE_PRINT_PREVIEW
+        MENUITEM "列印設定(&R)...",                 ID_FILE_PRINT_SETUP
+        MENUITEM SEPARATOR
+        MENUITEM "最近使用的檔案",                     ID_FILE_MRU_FILE1
+        MENUITEM SEPARATOR
+        MENUITEM "結束(&X)",                      ID_APP_EXIT
+    END
+    POPUP "編輯(&E)"
+    BEGIN
+        MENUITEM "復原(&U)\tCtrl+Z",              ID_EDIT_UNDO
+        MENUITEM SEPARATOR
+        MENUITEM "剪下(&T)\tCtrl+X",              ID_EDIT_CUT
+        MENUITEM "複製(&C)\tCtrl+C",              ID_EDIT_COPY
+        MENUITEM "貼上(&P)\tCtrl+V",              ID_EDIT_PASTE
+    END
+    POPUP "檢視(&V)"
+    BEGIN
+        MENUITEM "工具列(&T)",                     ID_VIEW_TOOLBAR
+        MENUITEM "狀態列(&S)",                     ID_VIEW_STATUS_BAR
+    END
+    POPUP "說明(&H)"
+    BEGIN
+        MENUITEM "關於 OpenGL(&A)...",            ID_APP_ABOUT
+    END
+    POPUP "Transform"
+    BEGIN
+        MENUITEM "GrayScale",                   ID_TRANSFORM_GRAYSCALE
+    END
+    POPUP "Spatial"
+    BEGIN
+        MENUITEM "Histogram Equalization",      ID_FILTER_HISTOGRAMEQUALIZATION
+        MENUITEM "Power-Law Transform",         ID_FILTER_POWER
+        MENUITEM "Thresholding",                ID_SPATIAL_THRESHOLDING
+        MENUITEM SEPARATOR
+        MENUITEM "Mean",                        ID_FILTER_
+        MENUITEM "Median",                      ID_FILTER_MEDIAN
+        MENUITEM "AdaptiveMedian",              ID_Menu32832
+        MENUITEM "ArithmeticMean",              ID_SPATIALFILTER_ARITHMETICMEAN
+        MENUITEM "HarmonicMean",                ID_SPATIALFILTER_HARMONICMEAN
+        MENUITEM "ContraHarmonicMean",          ID_SPATIALFILTER_CONTRAHARMONICMEAN
+        MENUITEM SEPARATOR
+        MENUITEM "Laplacian",                   ID_FILTER_LAPLACIAN
+        MENUITEM "BinaryDilation",              ID_FILTER_BINARYDILATION
+        MENUITEM "BnaryErosion",                ID_FILTER_BNARYEROSION
+        MENUITEM "Binary-HaMT",                 ID_FILTER_BINARY
+        MENUITEM "BinaryThicken",               ID_FILTER_BINARY32782
+        MENUITEM "BinaryThinning",              ID_FILTER_BINARYTHINNING
+        MENUITEM SEPARATOR
+        MENUITEM "Standard Laplacian Sharpening", ID_FILTER_STANDARDLAPLACIANSHARPENING
+        MENUITEM "Gradient",                    ID_FILTER_GRADIENT
+        MENUITEM "Negative",                    ID_FILTER_NEGATIVE
+        MENUITEM "Higher-Mean",                 ID_FILTER_HIGHER
+        MENUITEM SEPARATOR
+        MENUITEM "FindMax",                     ID_SPATIAL_FINDMAX
+    END
+    POPUP "Frequency "
+    BEGIN
+        MENUITEM "DFT",                         ID_FREQUENCY_DFT
+        MENUITEM "IDFT",                        ID_FREQUENCY_IDFT
+        MENUITEM SEPARATOR
+        MENUITEM "Bandreject",                  ID_FREQUENCY_BANDREJECT
+        MENUITEM "High Pass",                   ID_FREQUENCY_HIGHPASS
+        MENUITEM "Low Pass",                    ID_FREQUENCY_LOWPASS
+        MENUITEM "Notch",                       ID_FREQUENCY_NOTCH
+    END
+    POPUP "Edge Detection"
+    BEGIN
+        MENUITEM "Sobel",                       ID_EDGEDETECTION_SOBEL
+        MENUITEM "Sobel_Diagonal",              ID_EDGEDETECTION_SOBEL32854
+        MENUITEM "Spatial_LoG",                 ID_EDGEDETECTION_SPATIAL
+        MENUITEM "LoG",                         ID_EDGEDETECTION_LOG
+        MENUITEM "Laplacian",                   ID_EDGEDETECTION_LAPLACIAN
+    END
+    POPUP "Dental Funcion"
+    BEGIN
+        MENUITEM "RegionGrowing",               ID_DENTALFUNCION_REGIONGROWING
+        MENUITEM "CombineRegionGrowing",        ID_DENTALFUNCION_REGIONGROWINGCOMBINE
+        MENUITEM "RogionCompensation",          ID_DENTALFUNCION_ROGIONCOMPENSATION
+        MENUITEM SEPARATOR
+        MENUITEM "Threshold value",             ID_DENTALFUNCION_THRESHOLDVALUE
+        MENUITEM "GetRegionContour",            ID_DENTALFUNCION_GETREGIONCONTOUR
+        MENUITEM "SaveContour2File",            ID_DENTALFUNCION_SAVECONTOUR2FILE
+        MENUITEM "BlactToWhite",                ID_DENTALFUNCION_BLACTTOWHITE
+        MENUITEM SEPARATOR
+        MENUITEM "StdDev",                      ID_DENTALFUNCION_STDDEV
+        MENUITEM "RegionGrowingWithStdDev",     ID_DENTALFUNCION_REGIONGROWINGWITHSTDDEV
+        MENUITEM "StdDevStretch",               ID_DENTALFUNCION_STDDEVSTRETCH
+        MENUITEM "Adaptive Region Growing",     ID_DENTALFUNCION_ADAPTIVEREGIONGROWING
+        MENUITEM "Combine Adaptive Region Growing", ID_DENTALFUNCION_COMBINEADAPTIVEREGIONGROWING
+        MENUITEM "EllipseFitting",              ID_DENTALFUNCION_ELLIPSEFITTING
+    END
+    POPUP "Selection Test"
+    BEGIN
+        MENUITEM "Pen",                         ID_SELECTIONTEST_PEN
+        MENUITEM "Select",                      ID_SELECTIONTEST_SELECT
+        MENUITEM "Clear",                       ID_SELECTIONTEST_CLEAR
+        MENUITEM SEPARATOR
+        MENUITEM "SetLevelMap",                 ID_SELECTIONTEST_SETLEVELMAP
+        MENUITEM SEPARATOR
+        MENUITEM "SetPhi1Boundary",             ID_SELECTIONTEST_SETPHI1BOUNDARY
+        MENUITEM "SetPhi2Boundary",             ID_SELECTIONTEST_SETPHI2BOUNDARY
+        MENUITEM "SetCoupledLevelMap",          ID_SELECTIONTEST_SETCOUPLEDLEVELMAP
+        MENUITEM SEPARATOR
+        MENUITEM "SetROI(not used)",            ID_Menu32905
+        MENUITEM SEPARATOR
+        MENUITEM "InitialSetLevel and Prior",   ID_SELECTIONTEST_SETINITIALLEVEL
+        MENUITEM "SetLevel and Prior",          ID_SELECTIONTEST_SETLEVEL
+    END
+    POPUP "Snake"
+    BEGIN
+        MENUITEM "Greedy",                      ID_SNAKE_GREEDY
+        MENUITEM "LevelSet",                    ID_SNAKE_LEVELSET
+        MENUITEM "LevelSet_Intensity",          ID_SNAKE_LEVELSET32894
+        MENUITEM "LevelSetSandIprior",          ID_SNAKE_LEVELSETSANDIPRIOR
+        MENUITEM "CoupledLevelSet",             ID_SNAKE_COUPLEDLEVELSET
+        MENUITEM "ImprovedLevelSet",            ID_SNAKE_IMPROVEDLEVELSET
+        MENUITEM SEPARATOR
+        MENUITEM "Contour",                     ID_SNAKE_CONTOUR
+        MENUITEM "CoupledContour",              ID_SNAKE_COUPLEDCONTOUR
+        MENUITEM "SetShapePrior",               ID_Menu32886
+        MENUITEM "SetIntensityPrior",           ID_SNAKE_SETINTENSITYPRIOR
+        MENUITEM SEPARATOR
+        MENUITEM "UsePrior",                    ID_SNAKE_USESHAPEPRIOR
+        MENUITEM SEPARATOR
+        MENUITEM "ClearAllcontour",             ID_SNAKE_CLEARALLCONTOUR
+        MENUITEM "SaveZeroCurve",               ID_SNAKE_SAVEZEROCURVE
+    END
+    POPUP "Histogram"
+    BEGIN
+        MENUITEM "AroundContour",               ID_HISTOGRAM_AROUNDCONTOUR
+        MENUITEM "2DGlobal",                    ID_HISTOGRAM_2DGLOBAL
+        MENUITEM SEPARATOR
+        MENUITEM "ROIphi",                      ID_HISTOGRAM_ROIPHI
+        MENUITEM "Volume",                      ID_HISTOGRAM_VOLUME
+    END
+    POPUP "Info"
+    BEGIN
+        MENUITEM "Regions num",                 ID_INFO_REGIONSNUM
+        MENUITEM SEPARATOR
+        MENUITEM "ShowInterpolatingContour",    ID_INFO_SHOWINTERPOLATINGCONTOUR
+        MENUITEM "ShowCurrentContour",          ID_INFO_SHOWCURRENTCONTOUR
+        MENUITEM "ShowContourNumbers",          ID_INFO_SHOWCONTOURNUMBERS
+        MENUITEM SEPARATOR
+        MENUITEM "ShowDicom",                   ID_INFO_SHOWDICOM
+        MENUITEM "ShowROIarea",                 ID_INFO_SHOWROIAREA
+        MENUITEM SEPARATOR
+        MENUITEM "ChangeCoe",                   ID_INFO_CHANGECOE
+    END
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Accelerator
+//
+
+IDR_MAINFRAME ACCELERATORS 
+BEGIN
+    "N",            ID_FILE_NEW,            VIRTKEY, CONTROL
+    "O",            ID_FILE_OPEN,           VIRTKEY, CONTROL
+    "S",            ID_FILE_SAVE,           VIRTKEY, CONTROL
+    "P",            ID_FILE_PRINT,          VIRTKEY, CONTROL
+    "Z",            ID_EDIT_UNDO,           VIRTKEY, CONTROL
+    "X",            ID_EDIT_CUT,            VIRTKEY, CONTROL
+    "C",            ID_EDIT_COPY,           VIRTKEY, CONTROL
+    "V",            ID_EDIT_PASTE,          VIRTKEY, CONTROL
+    VK_BACK,        ID_EDIT_UNDO,           VIRTKEY, ALT
+    VK_DELETE,      ID_EDIT_CUT,            VIRTKEY, SHIFT
+    VK_INSERT,      ID_EDIT_COPY,           VIRTKEY, CONTROL
+    VK_INSERT,      ID_EDIT_PASTE,          VIRTKEY, SHIFT
+    VK_F6,          ID_NEXT_PANE,           VIRTKEY 
+    VK_F6,          ID_PREV_PANE,           VIRTKEY, SHIFT
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Dialog
+//
+
+IDD_ABOUTBOX DIALOGEX 0, 0, 235, 55
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "關於 OpenGL"
+FONT 9, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    ICON            IDR_MAINFRAME,IDC_STATIC,11,17,20,20
+    LTEXT           "OpenGL 1.0 版",IDC_STATIC,40,10,119,8,SS_NOPREFIX
+    LTEXT           "Copyright (C) 2008",IDC_STATIC,40,25,119,8
+    DEFPUSHBUTTON   "確定",IDOK,178,7,50,16,WS_GROUP
+END
+
+IDD_DIALOG1 DIALOGEX 0, 0, 186, 52
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Dialog"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "確定",IDOK,129,7,50,14
+    PUSHBUTTON      "取消",IDCANCEL,129,24,50,14
+    EDITTEXT        IDC_EDIT1,14,14,46,20,ES_AUTOHSCROLL
+    LTEXT           "Threshold value",IDC_STATIC,71,18,54,10
+END
+
+IDD_DIALOG2 DIALOGEX 0, 0, 186, 55
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Dialog"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    DEFPUSHBUTTON   "確定",IDOK,129,7,50,14
+    PUSHBUTTON      "取消",IDCANCEL,129,24,50,14
+    EDITTEXT        IDC_EDIT1,21,18,42,16,ES_AUTOHSCROLL
+    LTEXT           "Threshold",IDC_STATIC,78,20,31,15
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// Version
+//
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,0,0,1
+ PRODUCTVERSION 1,0,0,1
+ FILEFLAGSMASK 0x3fL
+#ifdef _DEBUG
+ FILEFLAGS 0x1L
+#else
+ FILEFLAGS 0x0L
+#endif
+ FILEOS 0x4L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040403b6"
+        BEGIN
+            VALUE "CompanyName", "TODO: <公司名稱>"
+            VALUE "FileDescription", "TODO: <檔案說明>"
+            VALUE "FileVersion", "1.0.0.1"
+            VALUE "InternalName", "OpenGL.exe"
+            VALUE "LegalCopyright", "TODO: (c) <公司名稱>.  All rights reserved."
+            VALUE "OriginalFilename", "OpenGL.exe"
+            VALUE "ProductName", "TODO: <產品名稱>"
+            VALUE "ProductVersion", "1.0.0.1"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x404, 950
+    END
+END
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// DESIGNINFO
+//
+
+#ifdef APSTUDIO_INVOKED
+GUIDELINES DESIGNINFO 
+BEGIN
+    IDD_ABOUTBOX, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 228
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 48
+    END
+
+    IDD_DIALOG1, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 179
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 45
+    END
+
+    IDD_DIALOG2, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 179
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 48
+    END
+END
+#endif    // APSTUDIO_INVOKED
+
+
+/////////////////////////////////////////////////////////////////////////////
+//
+// String Table
+//
+
+STRINGTABLE 
+BEGIN
+    IDP_OLE_INIT_FAILED     "OLE 初始化失敗。請確認 OLE 程式庫的版本是否正確。"
+END
+
+STRINGTABLE 
+BEGIN
+    IDR_MAINFRAME           "OpenGL\n\nOpenGL\n\n\nOpenGL.Document\nOpenGL.Document"
+END
+
+STRINGTABLE 
+BEGIN
+    AFX_IDS_APP_TITLE       "OpenGL"
+    AFX_IDS_IDLEMESSAGE     "就緒"
+END
+
+STRINGTABLE 
+BEGIN
+    ID_INDICATOR_EXT        "EXT"
+    ID_INDICATOR_CAPS       "CAP"
+    ID_INDICATOR_NUM        "NUM"
+    ID_INDICATOR_SCRL       "SCRL"
+    ID_INDICATOR_OVR        "OVR"
+    ID_INDICATOR_REC        "REC"
+END
+
+STRINGTABLE 
+BEGIN
+    ID_FILE_NEW             "建立新文件\n開新檔案"
+    ID_FILE_OPEN            "開啟現有文件\n開啟舊檔"
+    ID_FILE_CLOSE           "關閉使用中文件\n關閉檔案"
+    ID_FILE_SAVE            "儲存使用中文件\n儲存檔案"
+    ID_FILE_SAVE_AS         "將使用中文件以新名稱儲存\n另存新檔"
+    ID_FILE_PAGE_SETUP      "變更列印選項\n版面設定"
+    ID_FILE_PRINT_SETUP     "變更印表機及列印選項\n列印設定"
+    ID_FILE_PRINT           "列印使用中文件\n列印"
+    ID_FILE_PRINT_PREVIEW   "顯示整頁\n預覽列印"
+END
+
+STRINGTABLE 
+BEGIN
+    ID_APP_ABOUT            "顯示程式資訊、版本號碼及著作權\n關於"
+    ID_APP_EXIT             "結束應用程式; 提示使用者儲存文件\n結束"
+END
+
+STRINGTABLE 
+BEGIN
+    ID_FILE_MRU_FILE1       "開啟這份文件"
+    ID_FILE_MRU_FILE2       "開啟這份文件"
+    ID_FILE_MRU_FILE3       "開啟這份文件"
+    ID_FILE_MRU_FILE4       "開啟這份文件"
+    ID_FILE_MRU_FILE5       "開啟這份文件"
+    ID_FILE_MRU_FILE6       "開啟這份文件"
+    ID_FILE_MRU_FILE7       "開啟這份文件"
+    ID_FILE_MRU_FILE8       "開啟這份文件"
+    ID_FILE_MRU_FILE9       "開啟這份文件"
+    ID_FILE_MRU_FILE10      "開啟這份文件"
+    ID_FILE_MRU_FILE11      "開啟這份文件"
+    ID_FILE_MRU_FILE12      "開啟這份文件"
+    ID_FILE_MRU_FILE13      "開啟這份文件"
+    ID_FILE_MRU_FILE14      "開啟這份文件"
+    ID_FILE_MRU_FILE15      "開啟這份文件"
+    ID_FILE_MRU_FILE16      "開啟這份文件"
+END
+
+STRINGTABLE 
+BEGIN
+    ID_NEXT_PANE            "切換至下一窗格\n下一個窗格"
+    ID_PREV_PANE            "切換至上一個窗格\n上一個窗格"
+END
+
+STRINGTABLE 
+BEGIN
+    ID_WINDOW_SPLIT         "將使用中視窗切割成窗格\n分割視窗"
+END
+
+STRINGTABLE 
+BEGIN
+    ID_EDIT_CLEAR           "清除選取範圍\n清除"
+    ID_EDIT_CLEAR_ALL       "清除所有的項目\n全部清除"
+    ID_EDIT_COPY            "複製選取項目並放到剪貼簿\n複製"
+    ID_EDIT_CUT             "剪下選取項目並放到剪貼簿\n剪下"
+    ID_EDIT_FIND            "尋找指定的文字\n尋找"
+    ID_EDIT_PASTE           "插入剪貼簿的內容\n貼上"
+    ID_EDIT_REPEAT          "重複上次的動作\n重複"
+    ID_EDIT_REPLACE         "用不同的文字取代指定文字\n取代"
+    ID_EDIT_SELECT_ALL      "選取整份文件\n全選"
+    ID_EDIT_UNDO            "復原上次的動作\n復原"
+    ID_EDIT_REDO            "取消復原上次的動作\n取消復原"
+END
+
+STRINGTABLE 
+BEGIN
+    ID_VIEW_TOOLBAR         "顯示或隱藏工具列\n切換工具列"
+    ID_VIEW_STATUS_BAR      "顯示或隱藏狀態列\n切換狀態列"
+END
+
+STRINGTABLE 
+BEGIN
+    AFX_IDS_SCSIZE          "變更視窗大小"
+    AFX_IDS_SCMOVE          "變更視窗位置"
+    AFX_IDS_SCMINIMIZE      "將視窗縮成一個圖示"
+    AFX_IDS_SCMAXIMIZE      "將視窗放到最大"
+    AFX_IDS_SCNEXTWINDOW    "切換至下一個文件視窗"
+    AFX_IDS_SCPREVWINDOW    "切換至上一個文件視窗"
+    AFX_IDS_SCCLOSE         "關閉使用中視窗並提示使用者儲存文件"
+END
+
+STRINGTABLE 
+BEGIN
+    AFX_IDS_SCRESTORE       "將視窗還原成標準大小"
+    AFX_IDS_SCTASKLIST      "啟動工作清單"
+END
+
+STRINGTABLE 
+BEGIN
+    AFX_IDS_PREVIEW_CLOSE   "關閉預覽列印模式\n取消預覽"
+END
+
+#endif    // 中文 (台灣) resources
+/////////////////////////////////////////////////////////////////////////////
+
+
+
+#ifndef APSTUDIO_INVOKED
+/////////////////////////////////////////////////////////////////////////////
+//
+// Generated from the TEXTINCLUDE 3 resource.
+//
+#define _AFX_NO_SPLITTER_RESOURCES
+#define _AFX_NO_OLE_RESOURCES
+#define _AFX_NO_TRACKER_RESOURCES
+#define _AFX_NO_PROPERTY_RESOURCES
+
+#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_CHT)
+LANGUAGE 4, 1
+#pragma code_page(950)
+#include "res\OpenGL.rc2"  // 非 Microsoft Visual C++ 編輯過的資源
+#include "afxres.rc"         // 標準元件
+#include "afxprint.rc"       // 列印/預覽列印資源
+#endif
+
+/////////////////////////////////////////////////////////////////////////////
+#endif    // not APSTUDIO_INVOKED
+

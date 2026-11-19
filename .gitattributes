@@ -1,0 +1,14 @@
+# Visual Studio 2005 sources keep CRLF in the working tree.
+# Git stores them normalised to LF.
+
+*.cpp text eol=crlf
+*.h text eol=crlf
+*.rc text eol=crlf
+*.rc2 text eol=crlf
+*.vcproj text eol=crlf
+*.sln text eol=crlf
+*.txt text eol=crlf
+
+*.md text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf

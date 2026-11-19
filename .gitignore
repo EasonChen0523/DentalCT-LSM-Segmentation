@@ -424,3 +424,14 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Thesis program outputs and data that must not be committed
+*.dcm
+*.DCM
+*.dicom
+*.ima
+*.pts
+*.stl
+Thumbs.db
+ehthumbs.db
+BuildLog.htm
