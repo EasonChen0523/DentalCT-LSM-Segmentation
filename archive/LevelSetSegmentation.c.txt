@@ -1,0 +1,276 @@
+#include <math.h>
+
+double Delta(double Phi, double Epsilon)
+{
+	if( abs(Phi)>Epsilon )	
+		return 0;
+
+	else
+	{
+		double a, b;
+
+		a =1+ cos(3.1415926*Phi/Epsilon);
+		b = a/(2*Epsilon);
+
+		return b;
+	}
+}
+
+double G_function(double gra_magnitude )
+{
+	double result;
+
+	result = 1/(1+gra_magnitude *gra_magnitude );
+
+	return result;
+}
+
+void ImageGradientMagnitude(unsigned char* Image, double* GM, int sizeX, int sizeY)
+{
+	CString str;
+	double dx, dy;
+	double magnitude;
+
+	for(int i=0; i<sizeX*sizeY; i++)
+	{	
+		GM[i] = 0;
+	}
+
+	for(int i=1; i<sizeX-1; i++)
+	{
+		for(int j=1; j<sizeY-1; j++)
+		{
+			dx = Image[(i+1)+j*sizeX]-Image[i+j*sizeX];
+			dy = Image[i+(j+1)*sizeX]-Image[i+j*sizeX];
+			magnitude = sqrt(dx*dx + dy*dy);
+			GM[i+j*sizeX] = magnitude;
+		}
+	}
+
+}
+
+
+void ImageGradientMagnitude(unsigned short* Image, double* GM, int sizeX, int sizeY)
+{
+	double dx, dy;
+	double magnitude;
+	CString str;
+
+	for(int i=0; i<sizeX*sizeY; i++)
+	{	
+		GM[i] = 0;
+	}
+
+	for(int i=1; i<sizeX-1; i++)
+	{
+		for(int j=1; j<sizeY-1; j++)
+		{
+			dx = Image[(i+1)+j*sizeX]-Image[i+j*sizeX];
+			dy = Image[i+(j+1)*sizeX]-Image[i+j*sizeX];
+			magnitude = sqrt(dx*dx + dy*dy);
+			GM[i+j*sizeX] = magnitude;
+
+			//if ( (dx!=0) || (dy!=0) )
+			//{
+			//	str.Format(_T("%f, %f"), dx, dy);
+			//	AfxMessageBox(str);
+			//}
+		}
+	}
+
+}
+
+void InitializeLevelSetFunc(double* Phi, int sizeX, int sizeY, double Rho)
+{
+	for (int i=0; i<sizeX; i++)
+	{
+		for (int j=0; j<sizeY; j++)
+		{
+			if( (i==49) && ((j>49)&&(j<sizeY-50)) )
+			{
+				Phi[i+j*sizeX] = 0;
+			}
+
+			if( (i==sizeX-50) && ((j>49)&&(j<sizeY-50)) )
+			{
+				Phi[i+j*sizeX] = 0;
+			}
+
+			if( (j==49) && ((i>=49)&&(i<=sizeX-50)) )
+			{
+				Phi[i+j*sizeX] = 0;
+			}
+
+			if( (j==sizeY-50) && ((i>=49)&&(i<=sizeX-50)) )
+			{
+				Phi[i+j*sizeX] = 0;
+			}
+
+
+			if( ((i>49)&&(i<sizeX-50)) && ((j>49)&&(j<sizeY-50)) ) // in region
+			{
+				Phi[i+j*sizeX] = -1*Rho;
+			}
+
+			if( ((i<49)||(i>sizeX-50)) ) // out of region
+			{
+				Phi[i+j*sizeX] = Rho;
+			}
+
+			if( ((j<49)||(j>sizeY-50)) ) // out of region
+			{
+				Phi[i+j*sizeX] = Rho;
+			}
+
+			else{/*bug*/}
+		}
+	}
+}
+
+void InitializeLevelSetFunc_test(unsigned short* I, int sizeX, int sizeY, int Rho)
+{
+	for (int i=0; i<sizeX; i++)
+	{
+		for (int j=0; j<sizeY; j++)
+		{
+			if( (i==49) && ((j>49)&&(j<sizeY-50)) )
+			{
+				I[i+j*sizeX] = 255;
+			}
+
+			if( (i==sizeX-50) && ((j>49)&&(j<sizeY-50)) )
+			{
+				I[i+j*sizeX] = 255;
+			}
+
+			if( (j==49) && ((i>=49)&&(i<=sizeX-50)) )
+			{
+				I[i+j*sizeX] = 255;
+			}
+
+			if( (j==sizeY-50) && ((i>=49)&&(i<=sizeX-50)) )
+			{
+				I[i+j*sizeX] = 255;
+			}
+
+			
+			if( ((i>49)&&(i<sizeX-50)) && ((j>49)&&(j<sizeY-50)) ) // in region
+			{
+				I[i+j*sizeX] = 125;
+			}
+
+			if( ((i<49)||(i>sizeX-50)) ) // out of region
+			{
+				I[i+j*sizeX] = 60;
+			}
+
+			if( ((j<49)||(j>sizeY-50)) ) // out of region
+			{
+				I[i+j*sizeX] = 60;
+			}
+		}
+	}
+}
+
+void LevelSetMethod(double mu, double lamda, double nu, double tau, double* Phi, double* ImageGradient, int sizeX, int sizeY)
+{
+	double termA, termB, termC;  // termA:Internal energy, termB+termC:external energy
+	double dx, dy, ddx, ddy;
+	double magnitude;   // Phi 梯度之絕對值
+	double divergence;  // Phi 散度值
+	//double** PhiGra = new double*[sizeX*sizeY];  // Phi的梯度絕對值Map
+	//for (int i=0; i<sizeX*sizeY; i++)
+	//	PhiGra[i] = new double[2];
+		
+	//double* PhiDiv = new double[sizeX*sizeY];  // Phi的散度Map
+	//double* NewPhi = new double[sizeX*sizeY];  // 迭代後的Level set function
+
+	double** PhiGra = (double**)malloc(sizeX*sizeY*sizeof(double));  // Phi的梯度絕對值Map
+	for (int i=0; i<sizeX*sizeY; i++)
+		PhiGra[i] = (double*)malloc(2*sizeof(double));
+
+	double* PhiDiv = (double*)malloc(sizeX*sizeY*sizeof(double));
+	double* NewPhi = (double*)malloc(sizeX*sizeY*sizeof(double));
+
+	double Div;
+	double g, d;
+	CString str;
+
+	//============ 計算 Phi 的梯度絕對值Map , Phi 的散度值Map=================
+	// 設 Boarder = 0
+	for(int i=0; i<sizeX*sizeY; i++)
+	{	
+		//PhiGra[i] = 0;
+		PhiGra[i][0] = 0;
+		PhiGra[i][1] = 0;
+		PhiDiv[i] = 0;
+		NewPhi[i] = 0;
+	}
+	for(int i=1; i<sizeX-1; i++)
+	{
+		for(int j=1; j<sizeY-1; j++)
+		{
+			dx = Phi[(i+1)+j*sizeX]-Phi[i+j*sizeX];
+			dy = Phi[i+(j+1)*sizeX]-Phi[i+j*sizeX];
+			magnitude = sqrt(dx*dx + dy*dy);
+
+			if(magnitude>0)  // normalize
+			{
+				dx = dx/magnitude;
+				dy = dy/magnitude;
+			}
+
+			PhiGra[i+j*sizeX][0] = dx;
+			PhiGra[i+j*sizeX][1] = dy;
+
+			ddx = Phi[(i+1)+j*sizeX] - 2*Phi[i+j*sizeX] + Phi[(i-1)+j*sizeX];
+			ddy = Phi[i+(j+1)*sizeX] - 2*Phi[i+j*sizeX] + Phi[i+(j-1)*sizeX];	
+			divergence = ddx+ddy;
+			PhiDiv[i+j*sizeX] = divergence ;
+		}
+	}
+	//========================================================================
+
+	//========================== 計算新的 Phi 函數 ===========================
+	for(int i=2; i<sizeX-2; i++)
+	{
+		for(int j=2; j<sizeY-2; j++)
+		{
+			//magnitude = sqrt(G[i+j*w][0]*G[i+j*w][0]+G[i+j*w][1]*G[i+j*w][1]);
+			Div = (PhiGra[(i+1)+j*sizeX][0] - PhiGra[i+j*sizeX][0]) + (PhiGra[i+(j+1)*sizeX][1] - PhiGra[i+j*sizeX][1]);
+
+			//termA = mu*(PhiDiv[i+j*sizeX]-PhiDiv[i+j*sizeX]/PhiGra[i+j*sizeX]);
+			//termA = mu*(PhiDiv[i+j*sizeX]-Div);
+			//termB = lamda*Delta(Phi[i+j*sizeX], 1.5)*G_function(ImageGradient[i+j*sizeX])*(PhiDiv[i+j*sizeX]/PhiGra[i+j*sizeX]);
+
+			g = G_function(ImageGradient[i+j*sizeX]);
+			d = Delta(Phi[i+j*sizeX], 1.5);
+
+			termA = mu*(PhiDiv[i+j*sizeX]-Div);
+			termB = lamda*d*g*Div;
+			termC = nu*g*d;
+
+			//if( /*(termA+termB+termC)*/ g>0)
+			//{
+			//	str.Format(_T("g(I) = %f"), g);
+			//	AfxMessageBox(str);
+			//}
+
+			NewPhi[i+j*sizeX] = Phi[i+j*sizeX] + (termA +termB +termC )*tau;
+		}
+	}
+
+	memcpy(Phi, NewPhi, sizeX*sizeY*sizeof(double));
+
+	//for (int i=0; i<sizeX*sizeY; i++)
+	//	delete[] PhiGra[i];
+	//delete[] PhiGra;
+	//delete[] PhiDiv;
+	//delete[] NewPhi;	
+
+	for (int i=0; i<sizeX*sizeY; i++)
+		free(PhiGra[i]);
+	free(PhiGra);
+	free(PhiDiv);
+	free(NewPhi);
+}
