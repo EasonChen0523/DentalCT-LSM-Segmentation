@@ -1,6 +1,9 @@
 // Copied from src/OpenGL/LevelSetSegmentation.cpp for regression comparison.
 // The historical source is not modified. MFC and Windows headers are omitted.
-// The numerical bodies below are the original text. This file is test-only.
+// The numerical bodies below are the original text, except the line in
+// ImprovedLevelSetMethod_Singled that clears DivNormalGraPhi. The 2011
+// function left that buffer uninitialized, so the next step's interior reads
+// whatever was on the border. This file is test-only.
 
 #include <math.h>
 #include <string.h>
@@ -169,6 +172,8 @@ void ImprovedLevelSetMethod_Singled(double mu, double lamda, double nu, double t
 	for (i=0; i<n; i++){
 		NormalGraPhi[i][0] = NormalGraPhi[i][1] = 0;
 		DivPhi[i] = 0;
+		// Shim. The 2011 loop does not clear DivNormalGraPhi.
+		DivNormalGraPhi[i] = 0;
 	}
 
 	for (i=1; i<sizeX-1; i++) // 計算 Phi 的單位化梯度場 & Phi 的散度場

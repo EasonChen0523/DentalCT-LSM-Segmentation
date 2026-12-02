@@ -132,7 +132,8 @@ void test_improved_matches_when_y_derivative_is_x(Rng& rng) {
                                    edge_dy.data(), beta, prior.data(), prior_dx.data(),
                                    prior_dx.data(), width, height);
   }
-  // The original divergence buffer is uninitialized on the outer frame.
+  // Interior only. The copy clears the divergence border the 2011 function
+  // left uninitialized; that clear keeps this 3-step interior defined.
   check_max_diff("improved with SPdx as y derivative", modern, legacy, width, height, true, true);
 }
 
