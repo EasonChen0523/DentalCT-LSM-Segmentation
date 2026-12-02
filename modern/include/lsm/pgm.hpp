@@ -3,6 +3,8 @@
 // PGM (P2 ASCII or P5 binary) grayscale I/O.
 // Samples are stored as written. They are not rescaled to the full 16-bit range.
 // A maxval above 255 is read and written as 16-bit big-endian P5.
+// For P5, exactly one whitespace byte after maxval separates the header from
+// the raster. The CLI --window flag is a separate rescale, applied after this.
 
 #include "lsm/level_set.hpp"
 

@@ -187,13 +187,23 @@ The ported evolution is `LevelSetMethod_CenDiffer` with the extra `int` argument
 
 `Delta`, `Heaviside`, and `G_function` are included. `G_function` and `EdgeIndicator` are the same per-pixel formula. The seed is drawn as a 4-connected pixel chain before the flood fill. `CalContinuousPts2D` can leave diagonal gaps, and the 4-connected fill would leak through them. The finite-difference stencil is unchanged.
 
-`--method improved` runs `ImprovedLevelSetMethod_Singled`. `OnSnakeImprovedlevelset` calls that routine 30 times with `mu = 0.04`, `lambda = 5`, `nu = 0.5`, `tau = 5`, and `beta = 0.5`. The length term is the expanded divergence of `(g + beta * prior^2) * N`, using central differences of the edge map and of a shape-prior phi. `--shape-prior` is a text file: optional `#` comments, then `width height`, then one value per pixel in row-major order (x fastest, y downward). `SetShapePrior` (`OnMenu32886`) filled that field by copying the previous slice's final phi. `--method central` remains the default, including `--nu 1`.
+`--method improved` runs `ImprovedLevelSetMethod_Singled`. `OnSnakeImprovedlevelset` calls that routine 30 times with `mu = 0.04`, `lambda = 5`, `nu = 0.5`, `tau = 5`, and `beta = 0.5`. The length term is the expanded divergence of `(g + beta * prior^2) * N`, using central differences of the edge map and of a shape-prior phi. `--shape-prior` is a text file: optional `#` comments, then `width height`, then one value per pixel in row-major order (x fastest, y downward). `SetShapePrior` (`OnMenu32886`) filled that field by copying the previous slice's final phi. `--method central` remains the default. `default_nu()` is the balloon weight the matching menu used: 1 for central and 0.5 for improved. The CLI and `segment()` both use it when `nu` is left unset, so an improved run does not keep the central weight. An explicit `--nu` or `Parameters::nu` overrides that.
 
 The original evolution assigned the prior's x derivative to the y term, and the bitmap loader called `EdgeIndicator_dx` for both edge-derivative maps. Both y derivatives are used here. The normalized-gradient divergence was left uninitialized on the border; those samples are 0.
 
+### Differences from the 2011 flow
+
+The step itself follows `ImprovedLevelSetMethod_Singled` and the practical `LevelSetMethod_CenDiffer` overload, with the y-derivative and border fixes above. The surrounding flow still differs:
+
+- The edge map and the shape-prior derivatives are computed after the ROI crop, so those central differences are 0 on the ROI border. `OnFileOpen` built the edge map and both edge derivatives on the full bitmap, and `OnMenu32886` built the prior derivatives on the full `ShapePrior` grid. `OnSnakeImprovedlevelset` then stepped that full grid.
+- The initial phi is the seed polygon, rasterized and flood-filled as in `OnSelectiontestSetlevelmap`. The first tooth-root slice (`OnSelectiontestSetinitiallevel`) filled the interior from a region-growing result (`FullRegion` and `CurrentContour`), not from that polygon.
+- Zero-level crossings are searched only on the ROI grid, then shifted back by the ROI origin. `OnSnakeContour` copied the ROI phi into a full-slice buffer that had been filled with +6 and ran `InterpolateFloatingContour` on that padded image.
+- The interior flood starts at the centroid of the de-duplicated 4-connected raster of the seed. `OnSelectiontestSetlevelmap` averaged every point returned by `CalContinuousPts2D`, repeats included, and that raster was not forced to stay 4-connected.
+- The ROI is clamped to the image. `OnSelectiontestSetlevelmap` expanded the bounding box by the margin and did not clamp, so the ROI copy could read past the slice.
+
 Not in this build: the forward-difference `LevelSetMethod`, the central-difference overload marked `經證實沒有幫助`, the intensity-prior and coupled routines, `LevelSetMethod_IandSprior` (marked as a failed shape prior), the empty `ImprovedLevelSetMethod_Coupled`, the moving-front experiments, the greedy snake, region growing, and DICOM reading.
 
-Image input is PGM (`P2` or `P5`, 8-bit or 16-bit grayscale). Samples are kept as stored in the file. PGM needs no third-party library, which keeps this first build free of VTK and of a DICOM reader. A seed file is a closed polygon in pixel coordinates, one `x y` pair per line. `#` starts a comment.
+Image input is PGM (`P2` or `P5`, 8-bit or 16-bit grayscale). Samples are kept as stored in the file unless `--window lo:hi` is set. The 2011 program did not evolve 16-bit pixels. `ReadDICOM` stored the volume in `PixelData_Z` as `unsigned char`, and `GetGrayValue` mapped the scalar range onto 0-255 before that buffer was copied into the slice. A 16-bit PGM should be windowed onto 0-255 first if the goal is to reproduce that input. `--window lo:hi` maps `lo` to 0 and `hi` to 255, rounds to the nearest integer, and clamps. PGM needs no third-party library, which keeps this build free of VTK and of a DICOM reader. A seed file is a closed polygon in pixel coordinates, one `x y` pair per line. `#` starts a comment.
 
 ```text
 cmake -S modern -B build -DCMAKE_BUILD_TYPE=Release
@@ -209,7 +219,7 @@ build/lsm-segment --image slice.pgm --seed-circle 40 40 24 --output contour.pts
 build/lsm-segment --image slice.pgm --seed-circle 40 40 24 --method improved --shape-prior previous-phi.txt --output contour.pts
 ```
 
-Defaults for `--method central` match that menu handler: `--iterations 30 --mu 0.04 --lambda 5 --nu 1 --tau 5 --rho 6 --margin 10`. `--method improved` uses `--nu 0.5` and `--beta 0.5` unless those flags are set. `--z` is the third coordinate of every point (default `0`). The seed has to be a simple closed curve around the object. Its pixel centroid is the interior flood seed, as in the menu handler. A positive `--nu` shrinks that interior, so the seed needs to start outside the boundary. A shape prior of all zeros leaves the prior term inactive.
+Defaults for `--method central` match that menu handler: `--iterations 30 --mu 0.04 --lambda 5 --nu 1 --tau 5 --rho 6 --margin 10`. `--method improved` uses `--nu 0.5` and `--beta 0.5` unless those flags are set. Contour coordinates are written with 10 significant digits. `--z` is the third coordinate of every point (default `0`). The seed has to be a simple closed curve around the object. Its pixel centroid is the interior flood seed, as in the menu handler. A positive `--nu` shrinks that interior, so the seed needs to start outside the boundary. A shape prior of all zeros leaves the prior term inactive. `--window 0:4095` is one way to put a 16-bit slice into the 0-255 range the 2011 volume used.
 
 ### `.pts` format
 
@@ -227,13 +237,15 @@ Text, one point per line, separated by spaces: `x y z`. `x` and `y` are zero-lev
 
 `Delta`、`Heaviside`、`G_function` 有一併移植。`G_function` 與 `EdgeIndicator` 是同一個逐像素公式。種子在洪水填充前會畫成 4 連通的像素鏈。原來的 `CalContinuousPts2D` 可能留下對角縫，4 連通填充會從縫漏出去。有限差分的模板沒有改。
 
-`--method improved` 執行 `ImprovedLevelSetMethod_Singled`。`OnSnakeImprovedlevelset` 以 `mu = 0.04`、`lambda = 5`、`nu = 0.5`、`tau = 5`、`beta = 0.5` 呼叫它 30 次。長度項是 `(g + beta * prior^2) * N` 的展開散度，用的是邊緣圖與 shape prior phi 的中央差分。`--shape-prior` 是文字檔：`#` 之後是註解，接著 `width height`，然後每個像素一個值，列優先（x 較快，y 向下）。`SetShapePrior`（`OnMenu32886`）是把前一張切層的最終 phi 複製成這個欄位。`--method central` 仍是預設，`--nu` 預設仍是 1。
+`--method improved` 執行 `ImprovedLevelSetMethod_Singled`。`OnSnakeImprovedlevelset` 以 `mu = 0.04`、`lambda = 5`、`nu = 0.5`、`tau = 5`、`beta = 0.5` 呼叫它 30 次。長度項是 `(g + beta * prior^2) * N` 的展開散度，用的是邊緣圖與 shape prior phi 的中央差分。`--shape-prior` 是文字檔：`#` 之後是註解，接著 `width height`，然後每個像素一個值，列優先（x 較快，y 向下）。`SetShapePrior`（`OnMenu32886`）是把前一張切層的最終 phi 複製成這個欄位。`--method central` 仍是預設。`default_nu()` 是對應選單的氣球項係數：central 為 1，improved 為 0.5。命令列與 `segment()` 在沒有指定 `nu` 時都用這個函式，所以 improved 不會沿用 central 的 1。另外指定 `--nu` 或 `Parameters::nu` 則以指定值為準。
 
 原文的演化式把 shape prior 的 x 導數寫進 y 項，載入點陣圖時也對兩張邊緣導數圖都呼叫 `EdgeIndicator_dx`。這裡兩處都使用真正的 y 導數。正規化梯度的散度在邊界上原本沒有初始化，這些樣本設為 0。
 
+和 2011 年流程仍有這些差別：邊緣圖與 shape prior 導數是在 ROI 裁切之後計算，所以 ROI 邊界上的導數是 0；原來的點陣圖路徑是在整張影像上計算。初始 phi 來自種子多邊形，而牙根第一張切層（`OnSelectiontestSetinitiallevel`）是用區域成長結果填內部。零水平交點只在 ROI 內搜尋；`OnSnakeContour` 是把 ROI 的 phi 貼回整張切層，切層其餘部分先填 +6，再在那張圖上搜尋。內部洪水填充的起點是去重後的 4 連通光柵像素的重心；原文對 `CalContinuousPts2D` 的每個點（含重複）取平均，而且沒有強制 4 連通。ROI 會夾在影像範圍內；原文減去邊界後沒有夾取，可能讀到切層外面。
+
 這次沒有移植：前向差分的 `LevelSetMethod`、註記「經證實沒有幫助」的中央差分多載、intensity prior 與 coupled 系列、作者註記失敗的 `LevelSetMethod_IandSprior`、空的 `ImprovedLevelSetMethod_Coupled`、moving fronts、greedy snake、區域成長，以及 DICOM 讀取。
 
-輸入影像是 PGM（`P2` 或 `P5`，8 或 16 位元灰階），像素值照檔案儲存，不另外縮放。用 PGM 就不需要第三方影像函式庫，這次也就不必帶 VTK 或 DICOM 讀取器。種子檔是像素座標上的封閉多邊形，一行一個 `x y`，`#` 之後是註解。
+輸入影像是 PGM（`P2` 或 `P5`，8 或 16 位元灰階）。沒有加 `--window` 時，像素值照檔案儲存，不另外縮放。2011 年的程式把 CT 體積存成 `unsigned char`，`GetGrayValue` 先把灰階映到 0-255，level set 看到的是這段 8 位元資料。若要重現那個輸入，16 位元 PGM 應先窗化到 0-255。`--window lo:hi` 把 `lo` 映成 0、`hi` 映成 255，四捨五入成整數，超出範圍則夾住。用 PGM 就不需要第三方影像函式庫，這次也就不必帶 VTK 或 DICOM 讀取器。種子檔是像素座標上的封閉多邊形，一行一個 `x y`，`#` 之後是註解。
 
 ```text
 cmake -S modern -B build -DCMAKE_BUILD_TYPE=Release
@@ -249,7 +261,7 @@ build/lsm-segment --image slice.pgm --seed-circle 40 40 24 --output contour.pts
 build/lsm-segment --image slice.pgm --seed-circle 40 40 24 --method improved --shape-prior previous-phi.txt --output contour.pts
 ```
 
-`--method central` 的預設與該選單相同：`--iterations 30 --mu 0.04 --lambda 5 --nu 1 --tau 5 --rho 6 --margin 10`。`--method improved` 在沒有另外指定時使用 `--nu 0.5` 與 `--beta 0.5`。`--z` 是每個點的第三個座標，預設 `0`。種子必須是繞著物體的簡單封閉曲線，像素重心就是內部洪水填充的起點，和原來的選單一樣。`--nu` 為正會讓內部收縮，所以種子要從邊界外側開始。shape prior 全部為 0 時，prior 項不會作用。
+`--method central` 的預設與該選單相同：`--iterations 30 --mu 0.04 --lambda 5 --nu 1 --tau 5 --rho 6 --margin 10`。`--method improved` 在沒有另外指定時使用 `--nu 0.5` 與 `--beta 0.5`。輪廓座標以 10 位有效數字寫出。`--z` 是每個點的第三個座標，預設 `0`。種子必須是繞著物體的簡單封閉曲線，像素重心就是內部洪水填充的起點，和原來的選單一樣。`--nu` 為正會讓內部收縮，所以種子要從邊界外側開始。shape prior 全部為 0 時，prior 項不會作用。`--window 0:4095` 可以把 16 位元切層收進 2011 年體積使用的 0-255。
 
 `.pts` 是純文字，一行一點，空白分隔：`x y z`。`x`、`y` 是輸入切層上的零水平交點，原點在左上角，`x` 向右，`y` 向下，並已加回 ROI 偏移。`z` 是 `--z`。點沒有排成多邊形，每個相鄰的正負號變化記一次。原來的 `ToothVertices.pts` 也是這種座標清單，沒有三角形。
 

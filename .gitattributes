@@ -17,3 +17,9 @@ modern/** text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
 *.yml text eol=lf
+
+# Netpbm rasters are binary. The modern/** text rule above would rewrite
+# CR/LF bytes inside pixel data (P5 PGM, and P4/P6 if a fixture is added).
+*.pgm binary -eol
+*.ppm binary -eol
+*.pbm binary -eol

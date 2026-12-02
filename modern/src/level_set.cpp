@@ -213,8 +213,8 @@ bool initialize_phi_from_boundary(const std::vector<Pixel>& boundary, int width,
 }
 
 bool valid_parameters(const Parameters& params, std::string& error) {
-  if (!std::isfinite(params.mu) || !std::isfinite(params.lambda) || !std::isfinite(params.nu) ||
-      !std::isfinite(params.tau) || !std::isfinite(params.rho)) {
+  if (!std::isfinite(params.mu) || !std::isfinite(params.lambda) || !std::isfinite(params.tau) ||
+      !std::isfinite(params.rho) || !std::isfinite(effective_nu(params))) {
     error = "mu, lambda, nu, tau, and rho must be finite";
     return false;
   }
@@ -665,6 +665,10 @@ bool segment(const Image& image, const std::vector<Point2>& seed, const Paramete
   image_gradient_magnitude(roi_pixels.data(), gradient.data(), roi_width, roi_height);
   edge_indicator(gradient.data(), edge.data(), roi_width, roi_height);
 
+  // Same helper the CLI uses when --nu is omitted. Central stays at 1.
+  // Improved uses the 0.5 from OnSnakeImprovedlevelset.
+  const double nu = effective_nu(params);
+
   if (params.method == Method::improved) {
     std::vector<double> roi_prior(phi.size(), 0.0);
     for (int y = 0; y < roi_height; ++y) {
@@ -682,14 +686,14 @@ bool segment(const Image& image, const std::vector<Point2>& seed, const Paramete
     shape_prior_partial_x(roi_prior.data(), prior_dx.data(), roi_width, roi_height);
     shape_prior_partial_y(roi_prior.data(), prior_dy.data(), roi_width, roi_height);
     for (int iteration = 0; iteration < params.iterations; ++iteration) {
-      improved_level_set_step(params.mu, params.lambda, params.nu, params.tau, params.beta,
+      improved_level_set_step(params.mu, params.lambda, nu, params.tau, params.beta,
                               phi.data(), edge.data(), edge_dx.data(), edge_dy.data(),
                               roi_prior.data(), prior_dx.data(), prior_dy.data(), roi_width,
                               roi_height);
     }
   } else {
     for (int iteration = 0; iteration < params.iterations; ++iteration) {
-      level_set_step(params.mu, params.lambda, params.nu, params.tau, phi.data(), edge.data(),
+      level_set_step(params.mu, params.lambda, nu, params.tau, phi.data(), edge.data(),
                      roi_width, roi_height);
     }
   }
