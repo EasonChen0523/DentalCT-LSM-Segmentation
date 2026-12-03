@@ -33,6 +33,7 @@ void print_usage(std::ostream& out) {
       << "  --lambda X            edge length weight (default 5)\n"
       << "  --nu X                balloon weight; positive shrinks the interior\n"
       << "                        (central default 1, improved default 0.5)\n"
+      << "  --window LO:HI        map samples from LO..HI onto 0..255, then clamp\n"
       << "  --tau X               time step (default 5)\n"
       << "  --rho X               |phi| inside and outside the seed (default 6)\n"
       << "  --margin N            pixels of context around the seed (default 10)\n"
@@ -48,7 +49,13 @@ void print_usage(std::ostream& out) {
       << "width and height, which must match the image, then width*height values in\n"
       << "row-major order (x fastest, y downward). Values are the prior phi. The\n"
       << "SetShapePrior menu copied the previous slice's final phi; derivatives are\n"
-      << "computed here. A field of zeros turns the prior term off.\n";
+      << "computed here. A field of zeros turns the prior term off.\n"
+      << "\n"
+      << "The 2011 program stored the CT volume as unsigned char and windowed it\n"
+      << "to 0-255 (GetGrayValue) before the level-set step. PGM samples are used\n"
+      << "as stored, so a 16-bit file is not that input. Pass --window lo:hi to\n"
+      << "map that range onto 0-255 (values outside the range clamp) and match\n"
+      << "the original 8-bit behaviour.\n";
 }
 
 bool parse_double(const char* text, double& value) {
@@ -195,7 +202,9 @@ bool write_pts(const std::string& path, const std::vector<lsm::Point2>& points, 
     return false;
   }
   out.setf(std::ios::fmtflags(0), std::ios::floatfield);
-  out.precision(6);
+  // Significant digits, not digits after the decimal point. 6 digits drops
+  // the fraction once a coordinate reaches 1000.
+  out.precision(10);
   for (const lsm::Point2& point : points) {
     out << point.x << ' ' << point.y << ' ' << z << '\n';
   }
@@ -218,6 +227,9 @@ struct Options {
   double z = 0.0;
   bool nu_given = false;
   bool beta_given = false;
+  bool window_given = false;
+  double window_lo = 0.0;
+  double window_hi = 0.0;
   lsm::Parameters params;
   bool help = false;
 };
@@ -313,11 +325,35 @@ bool parse_args(int argc, char** argv, Options& options, std::string& error) {
       }
     } else if (arg == "--nu") {
       const char* value = require_value("--nu");
-      if (value == nullptr || !parse_double(value, options.params.nu)) {
+      double nu = 0.0;
+      if (value == nullptr || !parse_double(value, nu)) {
         error = "--nu needs a number";
         return false;
       }
+      options.params.nu = nu;
       options.nu_given = true;
+    } else if (arg == "--window") {
+      const char* value = require_value("--window");
+      if (value == nullptr) {
+        return false;
+      }
+      const std::string text = value;
+      const std::string::size_type colon = text.find(':');
+      const std::string lo_text = colon == std::string::npos ? std::string() : text.substr(0, colon);
+      const std::string hi_text =
+          colon == std::string::npos ? std::string() : text.substr(colon + 1);
+      if (colon == std::string::npos || hi_text.find(':') != std::string::npos ||
+          !parse_double(lo_text.c_str(), options.window_lo) ||
+          !parse_double(hi_text.c_str(), options.window_hi)) {
+        error = "--window needs lo:hi";
+        return false;
+      }
+      if (!(options.window_lo < options.window_hi) || !std::isfinite(options.window_lo) ||
+          !std::isfinite(options.window_hi)) {
+        error = "--window lo must be less than hi";
+        return false;
+      }
+      options.window_given = true;
     } else if (arg == "--tau") {
       const char* value = require_value("--tau");
       if (value == nullptr || !parse_double(value, options.params.tau)) {
@@ -366,10 +402,7 @@ bool parse_args(int argc, char** argv, Options& options, std::string& error) {
     return false;
   }
   if (options.params.method == lsm::Method::improved) {
-    // OnSnakeImprovedlevelset used these when the caller did not override them.
-    if (!options.nu_given) {
-      options.params.nu = lsm::k_improved_nu;
-    }
+    // OnSnakeImprovedlevelset used beta = 0.5 when the caller did not override it.
     if (!options.beta_given) {
       options.params.beta = lsm::k_improved_beta;
     }
@@ -383,6 +416,11 @@ bool parse_args(int argc, char** argv, Options& options, std::string& error) {
   } else if (options.beta_given) {
     error = "--beta is only used with --method improved";
     return false;
+  }
+  // segment() applies the same helper when nu is left unset. Setting it here
+  // keeps the value the CLI prints and the value the library runs identical.
+  if (!options.nu_given) {
+    options.params.nu = lsm::default_nu(options.params.method);
   }
   return true;
 }
@@ -406,6 +444,18 @@ int main(int argc, char** argv) {
   if (!lsm::load_pgm(options.image_path, image, error)) {
     std::cerr << error << '\n';
     return 1;
+  }
+  if (options.window_given) {
+    const double span = options.window_hi - options.window_lo;
+    for (std::uint16_t& sample : image.pixels) {
+      double scaled = 255.0 * (static_cast<double>(sample) - options.window_lo) / span;
+      if (scaled < 0.0) {
+        scaled = 0.0;
+      } else if (scaled > 255.0) {
+        scaled = 255.0;
+      }
+      sample = static_cast<std::uint16_t>(std::lround(scaled));
+    }
   }
 
   std::vector<lsm::Point2> seed;

@@ -333,6 +333,58 @@ void test_segment_disk_and_ellipse() {
   }
 }
 
+void test_default_nu_follows_method() {
+  lsm::Parameters central;
+  CHECK(lsm::default_nu(lsm::Method::central) == lsm::k_practical_nu);
+  CHECK(lsm::effective_nu(central) == lsm::k_practical_nu);
+  lsm::Parameters improved;
+  improved.method = lsm::Method::improved;
+  CHECK(lsm::default_nu(lsm::Method::improved) == lsm::k_improved_nu);
+  CHECK(lsm::effective_nu(improved) == lsm::k_improved_nu);
+  improved.nu = 1.0;
+  CHECK(lsm::effective_nu(improved) == 1.0);
+
+  // Flat image: a larger balloon weight shrinks the interior further.
+  // Leaving nu unset must follow the method, and an explicit nu = 1 on the
+  // improved method must still be honored.
+  constexpr int width = 64;
+  constexpr int height = 64;
+  const lsm::Image flat = make_disk(width, height, 32.0, 32.0, 12.0, 1.0, 40, 40);
+  const std::vector<lsm::Point2> seed = lsm::sample_circle(32.0, 32.0, 18.0, 48);
+  const std::vector<double> prior(static_cast<std::size_t>(width * height), 0.0);
+  std::string error;
+
+  lsm::Parameters unset;
+  unset.method = lsm::Method::improved;
+  unset.iterations = 12;
+  lsm::Parameters half = unset;
+  half.nu = lsm::k_improved_nu;
+  lsm::Parameters one = unset;
+  one.nu = lsm::k_practical_nu;
+
+  lsm::SegmentOutput unset_out;
+  lsm::SegmentOutput half_out;
+  lsm::SegmentOutput one_out;
+  CHECK(lsm::segment(flat, seed, unset, unset_out, error, &prior));
+  CHECK(lsm::segment(flat, seed, half, half_out, error, &prior));
+  CHECK(lsm::segment(flat, seed, one, one_out, error, &prior));
+  CHECK(unset_out.interior_count == half_out.interior_count);
+  CHECK(unset_out.crossings.size() == half_out.crossings.size());
+  CHECK(one_out.interior_count < half_out.interior_count);
+
+  lsm::Parameters central_run;
+  central_run.iterations = 12;
+  lsm::SegmentOutput central_out;
+  lsm::SegmentOutput central_explicit;
+  lsm::Parameters central_nu = central_run;
+  central_nu.nu = lsm::k_practical_nu;
+  CHECK(lsm::segment(flat, seed, central_run, central_out, error));
+  CHECK(lsm::segment(flat, seed, central_nu, central_explicit, error));
+  CHECK(central_out.crossings.size() > 0);
+  CHECK(central_out.interior_count == central_explicit.interior_count);
+  CHECK(central_out.crossings.size() == central_explicit.crossings.size());
+}
+
 void test_pgm_io() {
   std::string error;
   {
@@ -366,13 +418,48 @@ void test_pgm_io() {
     CHECK(loaded.pixels == image.pixels);
   }
   {
-    // CRLF after maxval, then one 16-bit sample.
-    const std::string bytes = std::string("P5\r\n1 1\r\n1000\r\n") + std::string("\x03\xe8", 2);
+    // Header fields may be separated by CRLF. The single whitespace after
+    // maxval is LF, and the next two bytes are the 16-bit sample.
+    const std::string bytes = std::string("P5\r\n1 1\r\n1000\n") + std::string("\x03\xe8", 2);
     std::istringstream in(bytes);
     lsm::Image image;
     CHECK(lsm::read_pgm(in, image, error));
     CHECK(image.pixels.size() == 1);
     CHECK(image.pixels[0] == 1000);
+  }
+  {
+    // Exactly one whitespace byte follows maxval. Here it is CR, and the
+    // first pixel is LF (0x0A). Consuming CR LF as one separator drops that
+    // pixel and reports that the raster ended early.
+    const std::string bytes = std::string("P5\r\n2 1\r\n255\r") + std::string("\n\x2a", 2);
+    std::istringstream in(bytes);
+    lsm::Image image;
+    if (!lsm::read_pgm(in, image, error)) {
+      fail(__FILE__, __LINE__, error.empty() ? "P5 CR separator was rejected" : error);
+    } else {
+      CHECK(image.width == 2);
+      CHECK(image.height == 1);
+      CHECK(image.pixels.size() == 2);
+      if (image.pixels.size() == 2) {
+        CHECK(image.pixels[0] == 0x0a);
+        CHECK(image.pixels[1] == 0x2a);
+      }
+    }
+  }
+  {
+    // Same rule for a 16-bit sample: the byte after the one separator is data.
+    // maxval must cover 0x0A10, or the leading 0x0A is rejected as too large.
+    const std::string bytes = std::string("P5\n1 1\n65535\r") + std::string("\n\x10", 2);
+    std::istringstream in(bytes);
+    lsm::Image image;
+    if (!lsm::read_pgm(in, image, error)) {
+      fail(__FILE__, __LINE__, error.empty() ? "P5 16-bit CR separator was rejected" : error);
+    } else {
+      CHECK(image.pixels.size() == 1);
+      if (!image.pixels.empty()) {
+        CHECK(image.pixels[0] == 0x0a10);
+      }
+    }
   }
 }
 
@@ -818,6 +905,50 @@ void test_cli(const char* executable) {
     CHECK(std::filesystem::file_size(circle_path) > 0);
   }
 
+  const auto wide_path = directory / "wide.pgm";
+  const auto raw_points = directory / "raw.pts";
+  const auto window_points = directory / "window.pts";
+  // Narrow 16-bit contrast. Raw gradients make g nearly 0 on the ramp, so
+  // the front stops. --window 0:4095 puts that ramp on a few gray levels,
+  // g stays away from 0, and the same steps shrink further.
+  const lsm::Image wide = make_disk(96, 96, cx, cy, object_radius, 2.0, 1200, 1000);
+  CHECK(lsm::save_pgm(wide_path.string(), wide, error));
+  CHECK(run_command({executable, "--image", wide_path.string(), "--seed-circle", "48", "48", "17",
+                     "--output", raw_points.string(), "--iterations", "40"}) == 0);
+  CHECK(run_command({executable, "--image", wide_path.string(), "--seed-circle", "48", "48", "17",
+                     "--output", window_points.string(), "--iterations", "40", "--window",
+                     "0:4095"}) == 0);
+  CHECK(run_command({executable, "--image", wide_path.string(), "--seed-circle", "48", "48", "20",
+                     "--output", window_points.string(), "--window", "4000:0"}) != 0);
+  CHECK(run_command({executable, "--image", wide_path.string(), "--seed-circle", "48", "48", "20",
+                     "--output", window_points.string(), "--window", "100"}) != 0);
+  {
+    auto load_radius = [&](const std::filesystem::path& path, double& radius, int& count) {
+      std::ifstream file(path);
+      double px = 0.0;
+      double py = 0.0;
+      double pz = 0.0;
+      std::vector<lsm::Point2> loaded;
+      while (file >> px >> py >> pz) {
+        loaded.push_back(lsm::Point2{px, py});
+      }
+      count = static_cast<int>(loaded.size());
+      radius = count > 0 ? mean_radius(loaded, cx, cy) : 0.0;
+    };
+    double raw_radius = 0.0;
+    double window_radius = 0.0;
+    int raw_count = 0;
+    int window_count = 0;
+    load_radius(raw_points, raw_radius, raw_count);
+    load_radius(window_points, window_radius, window_count);
+    if (!(raw_count > 20 && window_count > 20 && window_radius + 1.0 < raw_radius)) {
+      std::ostringstream message;
+      message << "window radius " << window_radius << " (" << window_count << ") raw " << raw_radius
+              << " (" << raw_count << ")";
+      fail(__FILE__, __LINE__, message.str());
+    }
+  }
+
   const auto bad_seed = directory / "bad.txt";
   {
     std::ofstream bad(bad_seed);
@@ -926,6 +1057,7 @@ int main(int argc, char** argv) {
   test_improved_step_matches_reference();
   test_segment_disk_and_ellipse();
   test_improved_on_synthetic_shapes();
+  test_default_nu_follows_method();
   test_pgm_io();
   test_cli(argc >= 2 ? argv[1] : nullptr);
   test_cli_improved(argc >= 2 ? argv[1] : nullptr);

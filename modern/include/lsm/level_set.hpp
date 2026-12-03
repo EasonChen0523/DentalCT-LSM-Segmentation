@@ -25,6 +25,7 @@
 // Each adjacent sign change is recorded once.
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -60,14 +61,21 @@ struct Image {
   std::vector<std::uint16_t> pixels;
 };
 
+// Balloon weight the 2011 menu used for this method. OnSnakeLevelset passed
+// k_practical_nu. OnSnakeImprovedlevelset passed k_improved_nu.
+inline double default_nu(Method method) {
+  return method == Method::improved ? k_improved_nu : k_practical_nu;
+}
+
 // Defaults are the values OnSnakeLevelset and OnSelectiontestSetlevelmap used.
-// nu defaults to the practical menu. The improved menu used k_improved_nu and
-// k_improved_beta; pass those when method is Method::improved.
-// The original source spells the length weight "lamda"; this API uses lambda.
+// nu is unset until the caller or segment() fills it. effective_nu() uses
+// default_nu(method), so Method::improved does not keep the central weight.
+// beta already matches the improved menu. The original source spells the
+// length weight "lamda"; this API uses lambda.
 struct Parameters {
   double mu = 0.04;
   double lambda = 5.0;
-  double nu = k_practical_nu;
+  std::optional<double> nu;
   double tau = 5.0;
   double rho = 6.0;
   int iterations = 30;
@@ -75,6 +83,11 @@ struct Parameters {
   Method method = Method::central;
   double beta = k_improved_beta;
 };
+
+// nu when the caller set it, otherwise default_nu(method).
+inline double effective_nu(const Parameters& params) {
+  return params.nu.value_or(default_nu(params.method));
+}
 
 struct SegmentOutput {
   // Zero-level crossings in full-image pixel coordinates.

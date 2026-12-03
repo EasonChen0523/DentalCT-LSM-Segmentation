@@ -9,9 +9,10 @@ namespace lsm {
 namespace {
 
 // Skips whitespace and # comments, then reads one token.
-// For the header, the byte that ends the token matters: P5 samples begin on
-// the next byte. A '#' comment is consumed through its newline, and a CRLF
-// pair is treated as one separator so it is not read as a sample.
+// The byte that ends the token is a single whitespace character. P5 samples
+// begin on the next byte: Netpbm allows exactly one whitespace byte after
+// maxval. A CR LF pair is two bytes, so the LF stays in the stream. A '#'
+// comment is consumed through its newline.
 bool read_header_token(std::istream& in, std::string& token, char& terminator, std::string& error) {
   token.clear();
   terminator = 0;
@@ -46,9 +47,6 @@ bool read_header_token(std::istream& in, std::string& token, char& terminator, s
     }
     if (std::isspace(uch)) {
       terminator = character;
-      if (character == '\r' && in.peek() == '\n') {
-        in.get();
-      }
       return true;
     }
     token.push_back(character);
