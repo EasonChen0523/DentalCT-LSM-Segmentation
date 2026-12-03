@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(lsm_modern LANGUAGES CXX)
 
-# C++17 port of the working level-set step. The Visual Studio 2005 tree under
-# src/ is not a build input.
+# C++17 port of the practical level-set step and ImprovedLevelSetMethod_Singled.
+# The Visual Studio 2005 tree under src/ is not a build input.
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

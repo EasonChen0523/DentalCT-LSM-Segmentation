@@ -294,6 +294,60 @@ void edge_indicator(const double* gradient, double* edge, int width, int height)
   }
 }
 
+namespace {
+
+void central_partial_x(const double* field, double* dx, int width, int height) {
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  const int count = width * height;
+  std::fill(dx, dx + count, 0.0);
+  if (width < 3 || height < 3) {
+    return;
+  }
+  for (int i = 1; i < width - 1; ++i) {
+    for (int j = 1; j < height - 1; ++j) {
+      const int index = i + j * width;
+      dx[index] = (field[index + 1] - field[index - 1]) / 2.0;
+    }
+  }
+}
+
+void central_partial_y(const double* field, double* dy, int width, int height) {
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  const int count = width * height;
+  std::fill(dy, dy + count, 0.0);
+  if (width < 3 || height < 3) {
+    return;
+  }
+  for (int i = 1; i < width - 1; ++i) {
+    for (int j = 1; j < height - 1; ++j) {
+      const int index = i + j * width;
+      dy[index] = (field[index + width] - field[index - width]) / 2.0;
+    }
+  }
+}
+
+}  // namespace
+
+void edge_indicator_dx(const double* edge, double* dx, int width, int height) {
+  central_partial_x(edge, dx, width, height);
+}
+
+void edge_indicator_dy(const double* edge, double* dy, int width, int height) {
+  central_partial_y(edge, dy, width, height);
+}
+
+void shape_prior_partial_x(const double* prior, double* dx, int width, int height) {
+  central_partial_x(prior, dx, width, height);
+}
+
+void shape_prior_partial_y(const double* prior, double* dy, int width, int height) {
+  central_partial_y(prior, dy, width, height);
+}
+
 void level_set_step(double mu, double lambda, double nu, double tau, double* phi,
                     const double* edge, int width, int height) {
   if (width <= 0 || height <= 0) {
@@ -362,6 +416,78 @@ void level_set_step(double mu, double lambda, double nu, double tau, double* phi
     const double term_a = mu * (div_phi[static_cast<std::size_t>(index)] -
                                 div_normal[static_cast<std::size_t>(index)]);
     const double term_b = lambda * d * div_weighted[static_cast<std::size_t>(index)];
+    const double term_c = nu * g * d;
+    next[static_cast<std::size_t>(index)] = phi[index] + (term_a + term_b + term_c) * tau;
+  }
+  std::copy(next.begin(), next.end(), phi);
+}
+
+void improved_level_set_step(double mu, double lambda, double nu, double tau, double beta,
+                             double* phi, const double* edge, const double* edge_dx,
+                             const double* edge_dy, const double* prior, const double* prior_dx,
+                             const double* prior_dy, int width, int height) {
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  const int count = width * height;
+  std::vector<double> normal_x(static_cast<std::size_t>(count), 0.0);
+  std::vector<double> normal_y(static_cast<std::size_t>(count), 0.0);
+  std::vector<double> div_phi(static_cast<std::size_t>(count), 0.0);
+  // Cleared, unlike the original buffer. The border stays 0 because the loop
+  // below never writes it. The practical step clears the same way.
+  std::vector<double> div_normal(static_cast<std::size_t>(count), 0.0);
+
+  for (int i = 1; i < width - 1; ++i) {
+    for (int j = 1; j < height - 1; ++j) {
+      const int index = i + j * width;
+      const double dx = (phi[index + 1] - phi[index - 1]) / 2.0;
+      const double dy = (phi[index + width] - phi[index - width]) / 2.0;
+      const double magnitude = std::sqrt(dx * dx + dy * dy);
+      if (magnitude > 0.0) {
+        normal_x[static_cast<std::size_t>(index)] = dx / magnitude;
+        normal_y[static_cast<std::size_t>(index)] = dy / magnitude;
+      }
+
+      const double ddx = phi[index + 1] - 2.0 * phi[index] + phi[index - 1];
+      const double ddy = phi[index + width] - 2.0 * phi[index] + phi[index - width];
+      div_phi[static_cast<std::size_t>(index)] = ddx + ddy;
+    }
+  }
+
+  // ImprovedLevelSetMethod_Singled starts this loop one pixel in. The practical
+  // overload starts two pixels in. The author's comment on the loop says the
+  // stencil may be wrong; this keeps the loop that function actually runs.
+  for (int i = 1; i < width - 1; ++i) {
+    for (int j = 1; j < height - 1; ++j) {
+      const int index = i + j * width;
+      div_normal[static_cast<std::size_t>(index)] =
+          (normal_x[static_cast<std::size_t>(index + 1)] -
+           normal_x[static_cast<std::size_t>(index - 1)]) /
+              2.0 +
+          (normal_y[static_cast<std::size_t>(index + width)] -
+           normal_y[static_cast<std::size_t>(index - width)]) /
+              2.0;
+    }
+  }
+
+  std::vector<double> next(static_cast<std::size_t>(count), 0.0);
+  for (int index = 0; index < count; ++index) {
+    const double d = delta(phi[index], k_evolution_epsilon);
+    const double g = edge[index];
+    const double nx = normal_x[static_cast<std::size_t>(index)];
+    const double ny = normal_y[static_cast<std::size_t>(index)];
+    const double sp = prior[index];
+    const double sp2 = sp * sp;
+    const double sp_dx = prior_dx[index];
+    const double sp_dy = prior_dy[index];
+    const double div_n = div_normal[static_cast<std::size_t>(index)];
+    const double term_a = mu * (div_phi[static_cast<std::size_t>(index)] - div_n);
+    // Expanded div((g + beta * prior^2) * N). The practical step uses div(g * N)
+    // instead, and a comment there says the expanded form behaved worse.
+    const double term_b =
+        lambda * d *
+        ((g + beta * sp2) * div_n + (edge_dx[index] + 2.0 * beta * sp * sp_dx) * nx +
+         (edge_dy[index] + 2.0 * beta * sp * sp_dy) * ny);
     const double term_c = nu * g * d;
     next[static_cast<std::size_t>(index)] = phi[index] + (term_a + term_b + term_c) * tau;
   }
@@ -437,7 +563,7 @@ std::vector<Point2> zero_level_crossings(const double* phi, int width, int heigh
 }
 
 bool segment(const Image& image, const std::vector<Point2>& seed, const Parameters& params,
-             SegmentOutput& output, std::string& error) {
+             SegmentOutput& output, std::string& error, const std::vector<double>* shape_prior) {
   output = SegmentOutput{};
   if (!valid_parameters(params, error)) {
     return false;
@@ -446,6 +572,34 @@ bool segment(const Image& image, const std::vector<Point2>& seed, const Paramete
       static_cast<long long>(image.width) * image.height !=
           static_cast<long long>(image.pixels.size())) {
     error = "image dimensions do not match its pixels";
+    return false;
+  }
+  if (params.method == Method::improved) {
+    if (!std::isfinite(params.beta)) {
+      error = "beta must be finite";
+      return false;
+    }
+    if (shape_prior == nullptr) {
+      error = "the improved method needs a shape prior";
+      return false;
+    }
+    if (shape_prior->size() != image.pixels.size()) {
+      error = "shape prior size does not match the image";
+      return false;
+    }
+    for (double value : *shape_prior) {
+      if (!std::isfinite(value)) {
+        error = "shape prior contains a non-finite value";
+        return false;
+      }
+    }
+  } else if (params.method == Method::central) {
+    if (shape_prior != nullptr) {
+      error = "a shape prior is only used with the improved method";
+      return false;
+    }
+  } else {
+    error = "unknown level-set method";
     return false;
   }
 
@@ -511,9 +665,33 @@ bool segment(const Image& image, const std::vector<Point2>& seed, const Paramete
   image_gradient_magnitude(roi_pixels.data(), gradient.data(), roi_width, roi_height);
   edge_indicator(gradient.data(), edge.data(), roi_width, roi_height);
 
-  for (int iteration = 0; iteration < params.iterations; ++iteration) {
-    level_set_step(params.mu, params.lambda, params.nu, params.tau, phi.data(), edge.data(),
-                   roi_width, roi_height);
+  if (params.method == Method::improved) {
+    std::vector<double> roi_prior(phi.size(), 0.0);
+    for (int y = 0; y < roi_height; ++y) {
+      for (int x = 0; x < roi_width; ++x) {
+        roi_prior[static_cast<std::size_t>(x + y * roi_width)] =
+            (*shape_prior)[static_cast<std::size_t>((x + roi_x) + (y + roi_y) * image.width)];
+      }
+    }
+    std::vector<double> edge_dx(phi.size(), 0.0);
+    std::vector<double> edge_dy(phi.size(), 0.0);
+    std::vector<double> prior_dx(phi.size(), 0.0);
+    std::vector<double> prior_dy(phi.size(), 0.0);
+    edge_indicator_dx(edge.data(), edge_dx.data(), roi_width, roi_height);
+    edge_indicator_dy(edge.data(), edge_dy.data(), roi_width, roi_height);
+    shape_prior_partial_x(roi_prior.data(), prior_dx.data(), roi_width, roi_height);
+    shape_prior_partial_y(roi_prior.data(), prior_dy.data(), roi_width, roi_height);
+    for (int iteration = 0; iteration < params.iterations; ++iteration) {
+      improved_level_set_step(params.mu, params.lambda, params.nu, params.tau, params.beta,
+                              phi.data(), edge.data(), edge_dx.data(), edge_dy.data(),
+                              roi_prior.data(), prior_dx.data(), prior_dy.data(), roi_width,
+                              roi_height);
+    }
+  } else {
+    for (int iteration = 0; iteration < params.iterations; ++iteration) {
+      level_set_step(params.mu, params.lambda, params.nu, params.tau, phi.data(), edge.data(),
+                     roi_width, roi_height);
+    }
   }
 
   output.crossings = zero_level_crossings(phi.data(), roi_width, roi_height);
