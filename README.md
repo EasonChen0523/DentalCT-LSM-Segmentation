@@ -269,4 +269,4 @@ build/lsm-segment --image slice.pgm --seed-circle 40 40 24 --method improved --s
 
 ## Licence
 
-No licence file is included. Third-party dependencies are not redistributed. The copyright holder has to choose a licence before this repository is made public.
+This project is licensed under the MIT License. See [LICENSE](LICENSE). Third-party dependencies are not redistributed.
