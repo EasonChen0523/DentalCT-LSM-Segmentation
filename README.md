@@ -4,11 +4,13 @@ Visual Studio 2005 MFC/OpenGL program that reads a directory of CT DICOM slices 
 
 No patient data, DICOM files, scans, or photographs are included.
 
+The level-set step the original menu handler ran is also available as a C++17 library and a command-line tool under `modern/`. The Visual Studio tree is unchanged. See Modern C++ port.
+
 Related journal paper, cited by DOI only: https://doi.org/10.1016/j.compbiomed.2014.02.001
 
 ## 繁體中文摘要
 
-這是 2011 年碩士研究中，用來讀取 CT（DICOM）切層、以 level set 擷取牙根輪廓，並把輪廓點寫成 `.pts` 文字檔的歷史原始碼（Visual Studio 2005、MFC、OpenGL、VTK 5.6）。研究流程裡的其他步驟不在這個程式：DICOM 顱骨模型擷取使用商用軟體 Mimics；顱骨模型與口內掃描模型的對位，以及點雲網格化，使用實驗室內部軟體（此儲存庫不描述該軟體的內容）；牙根網格平滑使用商用軟體 Geomagic。本儲存庫沒有病患資料，也不做成臨床使用的主張。原始碼已從 Big5（cp950）轉成 UTF-8 供閱讀，不預期能在現代工具鏈上原樣編譯。
+這是 2011 年碩士研究中，用來讀取 CT（DICOM）切層、以 level set 擷取牙根輪廓，並把輪廓點寫成 `.pts` 文字檔的歷史原始碼（Visual Studio 2005、MFC、OpenGL、VTK 5.6）。研究流程裡的其他步驟不在這個程式：DICOM 顱骨模型擷取使用商用軟體 Mimics；顱骨模型與口內掃描模型的對位，以及點雲網格化，使用實驗室內部軟體（此儲存庫不描述該軟體的內容）；牙根網格平滑使用商用軟體 Geomagic。本儲存庫沒有病患資料，也不做成臨床使用的主張。原始碼已從 Big5（cp950）轉成 UTF-8 供閱讀，不預期能在現代工具鏈上原樣編譯。可編譯、可執行的 C++17 版本在 `modern/`，說明見「Modern C++ port」。
 
 ## Research workflow
 
@@ -109,6 +111,7 @@ src/OpenGL/ReadMe.txt           MFC wizard text
 src/OpenGL/res/OpenGL.rc2       hand-edited resources (text only)
 archive/LevelSetSegmentation.c.txt
 archive/README.md
+modern/                         C++17 library, command-line tool, and tests
 ```
 
 The solution still points at `OpenGL\OpenGL.vcproj`, which matches this layout. `archive/LevelSetSegmentation.c.txt` is not in the project file. See `archive/README.md` for why it was kept.
@@ -132,6 +135,8 @@ Because the project is MBCS, a Visual Studio 2005 build expected cp950 source. T
 `OpenGL.vcproj` now says `encoding="utf-8"`. Its filter name `Resource.h` was changed to `resource.h` so it matches the file name in this tree. On Windows those two names were the same file. Includes such as `"ImageFilter.h"` still use the original casing; the file on disk is `imagefilter.h`.
 
 ## Historical build
+
+The C++17 port under `modern/` is a separate CMake build. This section is only about the Visual Studio 2005 tree.
 
 Recorded toolchain, from the project files and the headers they include:
 
@@ -173,6 +178,72 @@ The program still writes these relative paths when the corresponding commands ru
 ## Data and use
 
 The DICOM directory is chosen at run time. This repository includes no scans and no identifiers. It makes no clinical-use claim and is not a medical device or a treatment tool.
+
+## Modern C++ port
+
+`modern/` builds the level-set step the 2011 menu handler actually ran. It is a C++17 static library and the command-line tool `lsm-segment`. There is no GUI. CMake does not compile `src/` or `archive/`.
+
+The ported evolution is `LevelSetMethod_CenDiffer` with the extra `int` argument, the overload marked `實用版本` in `src/OpenGL/LevelSetSegmentation.h`. `COpenGLView::OnSnakeLevelset` calls it 30 times with `mu = 0.04`, `lambda = 5`, `nu = 1`, `tau = 5` (`lambda` is `lamda` in the original source). The edge map is `EdgeIndicator` applied to `ImageGradientMagnitude` for 16-bit pixels, using central differences. The initial `phi` follows `OnSelectiontestSetlevelmap`: a closed seed is rasterized to `phi = 0`, `DefineInnerRegionofPhi` fills the interior with `-rho`, and the exterior is `+rho`, with `rho = 6`. The tool writes the zero-level crossings from `InterpolateFloatingContour`, which are the points `On32898` saved.
+
+`Delta`, `Heaviside`, and `G_function` are included. `G_function` and `EdgeIndicator` are the same per-pixel formula. The seed is drawn as a 4-connected pixel chain before the flood fill. `CalContinuousPts2D` can leave diagonal gaps, and the 4-connected fill would leak through them. The finite-difference stencil is unchanged.
+
+Not in this build: the forward-difference `LevelSetMethod`, the central-difference overload marked `經證實沒有幫助`, the intensity-prior and coupled routines, `LevelSetMethod_IandSprior` (marked as a failed shape prior), `ImprovedLevelSetMethod_Singled` and the empty coupled variant, the moving-front experiments, the greedy snake, region growing, and DICOM reading.
+
+Image input is PGM (`P2` or `P5`, 8-bit or 16-bit grayscale). Samples are kept as stored in the file. PGM needs no third-party library, which keeps this first build free of VTK and of a DICOM reader. A seed file is a closed polygon in pixel coordinates, one `x y` pair per line. `#` starts a comment.
+
+```text
+cmake -S modern -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+With the Makefile or Ninja generator the tool is `build/lsm-segment`. With the Visual Studio generator it is `build\Release\lsm-segment.exe`.
+
+```text
+build/lsm-segment --image slice.pgm --seed seed.txt --output contour.pts
+build/lsm-segment --image slice.pgm --seed-circle 40 40 24 --output contour.pts
+```
+
+Defaults match the menu handler: `--iterations 30 --mu 0.04 --lambda 5 --nu 1 --tau 5 --rho 6 --margin 10`. `--z` is the third coordinate of every point (default `0`). The seed has to be a simple closed curve around the object. Its pixel centroid is the interior flood seed, as in the menu handler. A positive `--nu` shrinks that interior, so the seed needs to start outside the boundary.
+
+### `.pts` format
+
+Text, one point per line, separated by spaces: `x y z`. `x` and `y` are zero-level crossings on the input slice, origin at the top-left, `x` to the right, `y` downward, shifted back out of the ROI. `z` is `--z`. Points are not ordered into a polygon. Each adjacent sign change is recorded once. The original `ToothVertices.pts` is the same kind of list: coordinates only, no triangles.
+
+### Tests
+
+`modern/tests` builds disks and ellipses in memory and checks that the contour moves from the seed onto the synthetic edge. The same 30 steps on a flat image, which has no edge to stop the balloon, shrink further. No scan, photograph, or DICOM file is used. GitHub Actions builds this tree and runs those tests on Linux and Windows.
+
+### 繁體中文
+
+`modern/` 把 2011 年選單實際執行的 level set 步驟做成 C++17 靜態函式庫與命令列工具 `lsm-segment`，沒有圖形介面。CMake 不會編譯 `src/` 或 `archive/`。
+
+移植的演化式是 `LevelSetMethod_CenDiffer` 多一個 `int` 參數的那個多載，也就是 `LevelSetSegmentation.h` 裡標成「實用版本」的函式。`OnSnakeLevelset` 以 `mu = 0.04`、`lambda = 5`、`nu = 1`、`tau = 5` 呼叫它 30 次（原始碼把 `lambda` 拼成 `lamda`）。邊緣圖是 16 位元像素的中央差分梯度再經 `EdgeIndicator`。初始 `phi` 沿用 `OnSelectiontestSetlevelmap`：封閉種子光柵化成 `phi = 0`，`DefineInnerRegionofPhi` 把內部填成 `-rho`，外部為 `+rho`，`rho = 6`。輸出點是 `InterpolateFloatingContour` 的零水平交點，也就是 `On32898` 寫進 `.pts` 的那些點。
+
+`Delta`、`Heaviside`、`G_function` 有一併移植。`G_function` 與 `EdgeIndicator` 是同一個逐像素公式。種子在洪水填充前會畫成 4 連通的像素鏈。原來的 `CalContinuousPts2D` 可能留下對角縫，4 連通填充會從縫漏出去。有限差分的模板沒有改。
+
+這次沒有移植：前向差分的 `LevelSetMethod`、註記「經證實沒有幫助」的中央差分多載、intensity prior 與 coupled 系列、作者註記失敗的 `LevelSetMethod_IandSprior`、`ImprovedLevelSetMethod_Singled` 與空的 coupled 版本、moving fronts、greedy snake、區域成長，以及 DICOM 讀取。
+
+輸入影像是 PGM（`P2` 或 `P5`，8 或 16 位元灰階），像素值照檔案儲存，不另外縮放。用 PGM 就不需要第三方影像函式庫，這次也就不必帶 VTK 或 DICOM 讀取器。種子檔是像素座標上的封閉多邊形，一行一個 `x y`，`#` 之後是註解。
+
+```text
+cmake -S modern -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+Makefile 或 Ninja 產生的執行檔是 `build/lsm-segment`。Visual Studio 產生的是 `build\Release\lsm-segment.exe`。
+
+```text
+build/lsm-segment --image slice.pgm --seed seed.txt --output contour.pts
+build/lsm-segment --image slice.pgm --seed-circle 40 40 24 --output contour.pts
+```
+
+預設值與選單相同：`--iterations 30 --mu 0.04 --lambda 5 --nu 1 --tau 5 --rho 6 --margin 10`。`--z` 是每個點的第三個座標，預設 `0`。種子必須是繞著物體的簡單封閉曲線，像素重心就是內部洪水填充的起點，和原來的選單一樣。`--nu` 為正會讓內部收縮，所以種子要從邊界外側開始。
+
+`.pts` 是純文字，一行一點，空白分隔：`x y z`。`x`、`y` 是輸入切層上的零水平交點，原點在左上角，`x` 向右，`y` 向下，並已加回 ROI 偏移。`z` 是 `--z`。點沒有排成多邊形，每個相鄰的正負號變化記一次。原來的 `ToothVertices.pts` 也是這種座標清單，沒有三角形。
+
+`modern/tests` 在記憶體裡產生圓盤和橢圓，確認輪廓會從種子收斂到合成邊緣。同一組 30 步用在沒有邊緣的平坦影像時，輪廓會繼續縮小。測試不使用任何掃描、照片或 DICOM。GitHub Actions 會在 Linux 與 Windows 上編譯並執行這些測試。
 
 ## Licence
 

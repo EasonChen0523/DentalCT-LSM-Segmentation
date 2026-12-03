@@ -312,6 +312,10 @@ FakesAssemblies/
 .ntvs_analysis.dat
 node_modules/
 
+# CMake build tree for the C++17 port in modern/
+/build/
+/modern/build/
+
 # Visual Studio 6 build log
 *.plg
 
